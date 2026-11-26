@@ -1,0 +1,15 @@
+{
+ "version": 1,
+ "format": {"width": 1080, "height": 1920, "fps": 30},
+ "tracks": [
+  {
+   "id": "anim",
+   "kind": "graphics",
+   "items": [
+    {"id": "optionRoller", "type": "motionAnim", "start": 0, "duration": 5, "props": {"kind": "optionRoller", "demoLabel": "Option Roller"}},
+    {"id": "loadingScreen", "type": "motionAnim", "start": 5, "duration": 5, "props": {"kind": "loadingScreen", "demoLabel": "Loading Screen"}},
+    {"id": "magicMachine", "type": "motionAnim", "start": 10, "duration": 5, "props": {"kind": "magicMachine", "demoLabel": "Magic Machine"}}
+   ]
+  }
+ ]
+}

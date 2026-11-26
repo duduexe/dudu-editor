@@ -1,0 +1,48 @@
+{
+ "duration": 9.5,
+ "props": {
+  "pill": "AI NEWS",
+  "corner": "",
+  "title": {
+   "big": "AI releases",
+   "script": "explained simply",
+   "bigSize": 108,
+   "scriptSize": 128
+  },
+  "hand": "4 updates: what's new, and why it matters to you",
+  "window": {
+   "title": "my_shortlist.exe",
+   "rows": [
+    {
+     "no": "1",
+     "logo": "logos/minimax_logo_light.png",
+     "logoHeight": 58,
+     "bold": "AI helpers get cheaper",
+     "sub": "MiniMax M3.1 Flash"
+    },
+    {
+     "no": "2",
+     "logoText": "Reflection AI",
+     "bold": "An AI you can own",
+     "sub": "Beam"
+    },
+    {
+     "no": "3",
+     "logo": "logos/deepseek_logo.svg",
+     "logoHeight": 40,
+     "bold": "Better, but dropped by US agencies",
+     "sub": "V4.1-Flash-1017"
+    },
+    {
+     "no": "+",
+     "hot": false,
+     "logo": "logos/junie-text.svg",
+     "logoHeight": 44,
+     "bold": "Your code stays on your computer",
+     "sub": "Junie Local"
+    }
+   ]
+  },
+  "source": "Sources: MiniMax, Reflection AI, DeepSeek, JetBrains, Reuters"
+ }
+}

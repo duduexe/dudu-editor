@@ -1,0 +1,22 @@
+{
+ "version": 1,
+ "format": {"width": 1080, "height": 1920, "fps": 30},
+ "tracks": [
+  {
+   "id": "anim",
+   "kind": "graphics",
+   "items": [
+    {"id": "flipBoard", "type": "motionAnim", "start": 0, "duration": 5, "props": {"kind": "flipBoard", "demoLabel": "Flip Board Title"}},
+    {"id": "pixelDecode", "type": "motionAnim", "start": 5, "duration": 5, "props": {"kind": "pixelDecode", "demoLabel": "Pixel Decode Title"}},
+    {"id": "slotReels", "type": "motionAnim", "start": 10, "duration": 5, "props": {"kind": "slotReels", "demoLabel": "Slot Reel Title"}},
+    {"id": "dominoLetters", "type": "motionAnim", "start": 15, "duration": 5, "props": {"kind": "dominoLetters", "demoLabel": "Domino Title"}},
+    {"id": "wordSwap", "type": "motionAnim", "start": 20, "duration": 5, "props": {"kind": "wordSwap", "demoLabel": "Word Swap Pill"}},
+    {"id": "spotlightTitle", "type": "motionAnim", "start": 25, "duration": 5, "props": {"kind": "spotlightTitle", "demoLabel": "Spotlight Title"}},
+    {"id": "echoStack", "type": "motionAnim", "start": 30, "duration": 5, "props": {"kind": "echoStack", "demoLabel": "Echo Stack Title"}},
+    {"id": "letterTiles", "type": "motionAnim", "start": 35, "duration": 5, "props": {"kind": "letterTiles", "demoLabel": "Letter Tiles Title"}},
+    {"id": "tapeTicker", "type": "motionAnim", "start": 40, "duration": 5, "props": {"kind": "tapeTicker", "demoLabel": "Tape Ticker Title"}},
+    {"id": "outlineDraw", "type": "motionAnim", "start": 45, "duration": 5, "props": {"kind": "outlineDraw", "demoLabel": "Outline Draw Title"}}
+   ]
+  }
+ ]
+}

@@ -1,0 +1,26 @@
+{
+ "platform": "instagram",
+ "music": "ask",
+ "toolsDefault": "free",
+ "caption": {
+  "template": "word",
+  "font": "Poppins",
+  "weight": 700,
+  "size": 64,
+  "letterSpacing": 0,
+  "color": "#FFFFFF",
+  "softShadow": true,
+  "bottom": 680,
+  "free": true,
+  "wordHighlight": {
+   "color": "#FFD43B",
+   "scale": 1.2,
+   "style": "colour"
+  }
+ },
+ "captionWords": "2-3",
+ "keepFootage": true,
+ "sfx": "key",
+ "sfxVolume": 0.5,
+ "notes": {}
+}

@@ -1,0 +1,24 @@
+{
+ "version": 1,
+ "format": {"width": 1080, "height": 1920, "fps": 30},
+ "tracks": [
+  {
+   "id": "anim",
+   "kind": "graphics",
+   "items": [
+    {"id": "windowCarousel", "type": "motionAnim", "start": 0, "duration": 4, "props": {"kind": "windowCarousel", "demoLabel": "Window Carousel"}},
+    {"id": "carouselRing", "type": "motionAnim", "start": 4, "duration": 4, "props": {"kind": "carouselRing", "demoLabel": "Carousel Ring"}},
+    {"id": "photoWheel", "type": "motionAnim", "start": 8, "duration": 4, "props": {"kind": "photoWheel", "demoLabel": "Photo Wheel"}},
+    {"id": "curvedWall", "type": "motionAnim", "start": 12, "duration": 4, "props": {"kind": "curvedWall", "demoLabel": "Curved Wall"}},
+    {"id": "spiralStairs", "type": "motionAnim", "start": 16, "duration": 4, "props": {"kind": "spiralStairs", "demoLabel": "Spiral Stairs"}},
+    {"id": "flyThrough", "type": "motionAnim", "start": 20, "duration": 4, "props": {"kind": "flyThrough", "demoLabel": "Fly Through"}},
+    {"id": "tiltedWall", "type": "motionAnim", "start": 24, "duration": 4, "props": {"kind": "tiltedWall", "demoLabel": "Tilted Wall"}},
+    {"id": "cardFan", "type": "motionAnim", "start": 28, "duration": 4, "props": {"kind": "cardFan", "demoLabel": "Card Fan"}},
+    {"id": "filmStrip", "type": "motionAnim", "start": 32, "duration": 4, "props": {"kind": "filmStrip", "demoLabel": "Film Strip"}},
+    {"id": "spotlightGrid", "type": "motionAnim", "start": 36, "duration": 4, "props": {"kind": "spotlightGrid", "demoLabel": "Spotlight Grid"}},
+    {"id": "stickerMarquee", "type": "motionAnim", "start": 40, "duration": 4, "props": {"kind": "stickerMarquee", "demoLabel": "Sticker Marquee"}},
+    {"id": "photoDrop", "type": "motionAnim", "start": 44, "duration": 4, "props": {"kind": "photoDrop", "demoLabel": "Photo Drop"}}
+   ]
+  }
+ ]
+}

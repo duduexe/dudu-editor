@@ -1,0 +1,31 @@
+# Installed by npm install
+node_modules/
+
+# Your own work stays on your computer
+projects/*
+!projects/.keep
+exports/
+renders/
+public/media/*
+!public/media/influencer/
+public/raw/*
+!public/raw/sample_footage.mp4
+public/cutouts/*
+!public/cutouts/261104_influencer_cutout_v01.webm
+public/assets/fonts/user/
+public/sounds/
+public/music/
+public/openverse/
+preferences/*
+!preferences/_default_choices.json
+!preferences/brand_kit/.keep
+custom_tools.json
+tool_rules.json
+history/
+/tools/
+
+# Logs and system files
+*.log
+.DS_Store
+__pycache__/
+.playwright-mcp/

@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "format": { "width": 1080, "height": 1920, "fps": 30 },
+  "tracks": [
+    {
+      "id": "video-main",
+      "kind": "video",
+      "items": [
+        {
+          "id": "clip-1",
+          "start": 0,
+          "duration": 7,
+          "props": { "src": "raw/sample_footage.mp4", "trimStart": 0, "volume": 1 }
+        }
+      ]
+    },
+    {
+      "id": "graphics-main",
+      "kind": "graphics",
+      "items": [
+        {
+          "id": "prompt-1",
+          "type": "promptBox",
+          "start": 0.3,
+          "duration": 6.4,
+          "props": {
+            "label": "EXP #01",
+            "prompt": "Make me a travel planner with a map and a budget.",
+            "highlight": "travel planner",
+            "charsPerSecond": 18,
+            "typeDelay": 0.6,
+            "sendAt": 4.2,
+            "note": "sent!"
+          }
+        }
+      ]
+    },
+    { "id": "captions-main", "kind": "captions", "items": [] },
+    { "id": "audio-main", "kind": "audio", "items": [] }
+  ]
+}

@@ -1,0 +1,187 @@
+[
+ {
+  "family": "Bebas Neue",
+  "file": "assets/fonts/free/Bebas Neue.ttf",
+  "group": "Bold titles"
+ },
+ {
+  "family": "Archivo Black",
+  "file": "assets/fonts/free/Archivo Black.ttf",
+  "group": "Bold titles"
+ },
+ {
+  "family": "Bricolage Grotesque",
+  "file": "assets/fonts/free/Bricolage Grotesque.ttf",
+  "group": "Bold titles"
+ },
+ {
+  "family": "Syne",
+  "file": "assets/fonts/free/Syne.ttf",
+  "group": "Bold titles"
+ },
+ {
+  "family": "Unbounded",
+  "file": "assets/fonts/free/Unbounded.ttf",
+  "group": "Bold titles"
+ },
+ {
+  "family": "Righteous",
+  "file": "assets/fonts/free/Righteous.ttf",
+  "group": "Bold titles"
+ },
+ {
+  "family": "Bungee",
+  "file": "assets/fonts/free/Bungee.ttf",
+  "group": "Bold titles"
+ },
+ {
+  "family": "Lilita One",
+  "file": "assets/fonts/free/Lilita One.ttf",
+  "group": "Bold titles"
+ },
+ {
+  "family": "Luckiest Guy",
+  "file": "assets/fonts/free/Luckiest Guy.ttf",
+  "group": "Bold titles"
+ },
+ {
+  "family": "Titan One",
+  "file": "assets/fonts/free/Titan One.ttf",
+  "group": "Bold titles"
+ },
+ {
+  "family": "Chewy",
+  "file": "assets/fonts/free/Chewy.ttf",
+  "group": "Bold titles"
+ },
+ {
+  "family": "Rubik Mono One",
+  "file": "assets/fonts/free/Rubik Mono One.ttf",
+  "group": "Bold titles"
+ },
+ {
+  "family": "Inter",
+  "file": "assets/fonts/free/Inter.ttf",
+  "group": "Clean sans"
+ },
+ {
+  "family": "Montserrat",
+  "file": "assets/fonts/free/Montserrat.ttf",
+  "group": "Clean sans"
+ },
+ {
+  "family": "DM Sans",
+  "file": "assets/fonts/free/DM Sans.ttf",
+  "group": "Clean sans"
+ },
+ {
+  "family": "Outfit",
+  "file": "assets/fonts/free/Outfit.ttf",
+  "group": "Clean sans"
+ },
+ {
+  "family": "Plus Jakarta Sans",
+  "file": "assets/fonts/free/Plus Jakarta Sans.ttf",
+  "group": "Clean sans"
+ },
+ {
+  "family": "Manrope",
+  "file": "assets/fonts/free/Manrope.ttf",
+  "group": "Clean sans"
+ },
+ {
+  "family": "Space Grotesk",
+  "file": "assets/fonts/free/Space Grotesk.ttf",
+  "group": "Clean sans"
+ },
+ {
+  "family": "Playfair Display",
+  "file": "assets/fonts/free/Playfair Display.ttf",
+  "group": "Serif"
+ },
+ {
+  "family": "DM Serif Display",
+  "file": "assets/fonts/free/DM Serif Display.ttf",
+  "group": "Serif"
+ },
+ {
+  "family": "Fraunces",
+  "file": "assets/fonts/free/Fraunces.ttf",
+  "group": "Serif"
+ },
+ {
+  "family": "Abril Fatface",
+  "file": "assets/fonts/free/Abril Fatface.ttf",
+  "group": "Serif"
+ },
+ {
+  "family": "Caveat",
+  "file": "assets/fonts/free/Caveat.ttf",
+  "group": "Handwritten"
+ },
+ {
+  "family": "Pacifico",
+  "file": "assets/fonts/free/Pacifico.ttf",
+  "group": "Handwritten"
+ },
+ {
+  "family": "Permanent Marker",
+  "file": "assets/fonts/free/Permanent Marker.ttf",
+  "group": "Handwritten"
+ },
+ {
+  "family": "Shadows Into Light",
+  "file": "assets/fonts/free/Shadows Into Light.ttf",
+  "group": "Handwritten"
+ },
+ {
+  "family": "Kalam",
+  "file": "assets/fonts/free/Kalam.ttf",
+  "group": "Handwritten"
+ },
+ {
+  "family": "Satisfy",
+  "file": "assets/fonts/free/Satisfy.ttf",
+  "group": "Handwritten"
+ },
+ {
+  "family": "Dancing Script",
+  "file": "assets/fonts/free/Dancing Script.ttf",
+  "group": "Handwritten"
+ },
+ {
+  "family": "Gloria Hallelujah",
+  "file": "assets/fonts/free/Gloria Hallelujah.ttf",
+  "group": "Handwritten"
+ },
+ {
+  "family": "Press Start 2P",
+  "file": "assets/fonts/free/Press Start 2P.ttf",
+  "group": "Retro and pixel"
+ },
+ {
+  "family": "VT323",
+  "file": "assets/fonts/free/VT323.ttf",
+  "group": "Retro and pixel"
+ },
+ {
+  "family": "Silkscreen",
+  "file": "assets/fonts/free/Silkscreen.ttf",
+  "group": "Retro and pixel"
+ },
+ {
+  "family": "Monoton",
+  "file": "assets/fonts/free/Monoton.ttf",
+  "group": "Retro and pixel"
+ },
+ {
+  "family": "JetBrains Mono",
+  "file": "assets/fonts/free/JetBrains Mono.ttf",
+  "group": "Mono"
+ },
+ {
+  "family": "Space Mono",
+  "file": "assets/fonts/free/Space Mono.ttf",
+  "group": "Mono"
+ }
+]

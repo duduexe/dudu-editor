@@ -1,0 +1,34 @@
+{
+  "name": "dudu-editor",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts Timeline renders/out.mp4",
+    "typecheck": "tsc --noEmit",
+    "export": "node scripts/export.mjs timeline.json",
+    "draft": "node scripts/export.mjs timeline.json --draft",
+    "editor": "vite --config editor/vite.config.ts",
+    "catalog": "node scripts/editor_catalog.mjs"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.537",
+    "@remotion/lottie": "4.0.537",
+    "@remotion/media": "4.0.537",
+    "@remotion/player": "4.0.537",
+    "@vitejs/plugin-react": "4.5.2",
+    "lottie-web": "5.13.0",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "remotion": "4.0.537",
+    "vite": "6.3.5",
+    "zod": "4.5.4"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "typescript": "5.9.3"
+  },
+  "description": "A video editor for short vertical videos, made with Remotion, that you run on your own Mac and edit together with Claude.",
+  "license": "SEE LICENSE IN LICENSE.md"
+}
