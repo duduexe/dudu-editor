@@ -2,12 +2,13 @@
 // Never a file over 50 MB, never with a key in a file.
 // 2026-11-20 (editor slow): runs without freezing the editor, does nothing when nothing changed,
 // scans only the changed text files for keys, and keeps one timer only even when the page server restarts.
+// 2026-11-22: saves only when the editor's folder is its own git folder, never into a project around it.
 import fs from 'node:fs';
 import path from 'node:path';
 import {execFile} from 'node:child_process';
 import type {ViteDevServer} from 'vite';
 
-type Result = {ok: boolean; changed?: boolean; skipped?: string[]; error?: string};
+type Result = {ok: boolean; off?: boolean; changed?: boolean; skipped?: string[]; error?: string};
 
 const git = (root: string, args: string[]) =>
   new Promise<{code: number; out: string}>((resolve) => {
@@ -19,7 +20,27 @@ const git = (root: string, args: string[]) =>
 const KEY = 'AIza[0-9A-Za-z_-]{30,}|sk-ant-[A-Za-z0-9_-]{20,}|sk_[a-f0-9]{40,}';
 const BIG = 50 * 1024 * 1024;
 
+const OFF = 'Save history is off: this folder has no save history of its own. Ask Claude: "Set up git in my Dudu editor folder". Your projects are still saved as usual.';
+
+const real = (p: string) => {
+  try {
+    return fs.realpathSync.native(p);
+  } catch {
+    return '';
+  }
+};
+
+// The top of the git folder must be the editor's folder itself (a shortcut such as ~/DuduEditor counts as the same).
+// Without this, a copy inside another git project saves all of that project's files.
+const hasOwnHistory = async (root: string) => {
+  const top = await git(root, ['rev-parse', '--show-toplevel']);
+  const here = real(root);
+  return top.code === 0 && here !== '' && real(top.out.replace(/\r?\n$/, '')) === here;
+};
+
 const doSave = async (root: string): Promise<Result> => {
+  if (!(await hasOwnHistory(root))) return {ok: false, off: true, error: OFF};
+
   // Nothing changed: no git add, no scan.
   const status = await git(root, ['status', '--porcelain', '-z']);
   if (status.code !== 0) return {ok: false, error: 'Could not prepare the save. Try again in a moment.'};
@@ -78,9 +99,12 @@ const stopAutoSave = () => {
 };
 export const startAutoSave = (root: string, server: ViteDevServer) => {
   stopAutoSave();
+  let saidOff = false;
   const autoSave = async () => {
     const r = await saveHistory(root);
-    if (!r.ok) console.warn(`[history] ${r.error}`);
+    if (r.ok || (r.off && saidOff)) return;
+    if (r.off) saidOff = true;
+    console.warn(`[history] ${r.error}`);
   };
   g.__duduHistoryTimers = {
     first: setTimeout(autoSave, 60 * 1000).unref(),

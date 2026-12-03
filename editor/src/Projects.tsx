@@ -69,7 +69,7 @@ export const ProjectsPage: React.FC<{projects: {name: string; modified?: number}
     await openProject(name);
     set({view: 'plan'});
   };
-  // Duplicate: a new project "<name>_copy" (then _copy2...) with the same timeline, plan and
+  // Duplicate: a new project "<name>_v2" (then _v3..., since 2026-12-01) with the same timeline, plan and
   // storyboard. Uses the existing project routes; media files are shared, not copied. The copy lands in the same folder.
   // The name is checked against a fresh list from the Mac (the page's list can be out of date, which made a second
   // Duplicate fail on "already exists").
@@ -79,9 +79,11 @@ export const ProjectsPage: React.FC<{projects: {name: string; modified?: number}
     setDone('');
     try {
       const names = new Set((await api<{name: string}[]>('/api/projects')).map((x) => x.name));
-      const base = name.replace(/_copy\d*$/, '') + '_copy';
-      let next = base;
-      for (let i = 2; names.has(next); i++) next = base + i;
+      // the user the original name plus v2, v3... ("261130_reel_video_2" -> "261130_reel_video_2_v2").
+      const base = name.replace(/_(v\d+|copy\d*)$/, '');
+      let i = 2;
+      while (names.has(`${base}_v${i}`)) i++;
+      const next = `${base}_v${i}`;
       const {timeline} = await api<{timeline: unknown}>(`/api/project?name=${encodeURIComponent(name)}`);
       const made = await api<{name: string}>('/api/project/new', {method: 'POST', body: JSON.stringify({name: next})});
       await api(`/api/project?name=${encodeURIComponent(made.name)}`, {method: 'PUT', body: JSON.stringify(timeline)});
@@ -225,7 +227,7 @@ export const ProjectsPage: React.FC<{projects: {name: string; modified?: number}
                       ) : null}
                     </div>
                     <button className="project-pic" onClick={() => void open(p.name)} title="Open this video">
-                      <img loading="lazy" alt="" src={`/api/scene-frame?name=${encodeURIComponent(p.name)}&t=0.5`} onError={(e) => ((e.currentTarget as HTMLImageElement).style.visibility = 'hidden')} />
+                      <img loading="lazy" alt="" src={`/api/project-cover?name=${encodeURIComponent(p.name)}&m=${p.modified ?? 0}`} onError={(e) => ((e.currentTarget as HTMLImageElement).style.visibility = 'hidden')} />
                     </button>
                     {naming?.from === p.name ? (
                       <span className="projects-rename" style={{display: 'flex', gap: 4, flexWrap: 'wrap'}}>

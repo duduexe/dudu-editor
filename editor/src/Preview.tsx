@@ -2,7 +2,7 @@ import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'reac
 import {Player} from '@remotion/player';
 import {TimelineComposition} from '../../src/Timeline';
 import {timelineSchema, type Timeline} from '../../src/schema';
-import {edit, frameH, frameW, get, player, savePref, set, setFrame, useFrame, usePlatform, useStore} from './store';
+import {edit, frameH, frameW, get, lead, leadOf, now, player, savePref, seek, set, setFrame, useFrame, usePlatform, useStore} from './store';
 import {end, find} from './ops';
 import type {Item, Layout, Sel, Track} from './types';
 import {fmt} from './ui';
@@ -14,6 +14,20 @@ type Box = {x: number; y: number; w: number; h: number};
 const isLook = (type?: string) => type === 'relight' || type === 'filter' || type === 'videoFx' || type === 'zoom' || type === 'voiceZone' || type === 'screenTransition';
 
 // Union of the visible pieces inside one graphic (full-frame wrappers are skipped).
+// Cover layers never move: no entrance, exit or loop.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const coverStill = (i: any) =>
+  i.start < 0
+    ? (() => {
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        const {anim, ...rest} = i;
+        const p = {...rest.props};
+        for (const k of ['animIn', 'animOut', 'animLoop']) if (k in p) p[k] = 'none';
+        if (rest.type === 'picture' || rest.type === 'text') p.still = true;
+        return {...rest, props: p};
+      })()
+    : i;
+
 export const measure = (root: Element | null, frame: DOMRect): Box | null => {
   if (!root) return null;
   let u: {l: number; t: number; r: number; b: number} | null = null;
@@ -107,7 +121,10 @@ export const Preview: React.FC = () => {
 
   const parsed = useMemo(() => {
     if (!timeline) return {ok: null, error: null};
-    const r = timelineSchema.safeParse({...timeline, showSafeZones: showSafe, safeZonesBoth: safeBoth && !wideVideo, platform});
+    // The cover block: everything is drawn COVER_LEAD s later so the cover layers (below 0 s) play first.
+    const ld = leadOf(timeline);
+    const shown = ld ? {...timeline, tracks: timeline.tracks.map((tr) => ({...tr, items: tr.items.map(coverStill).map((i) => ({...i, start: Math.round((i.start + ld) * 1000) / 1000}))}))} : timeline;
+    const r = timelineSchema.safeParse({...shown, showSafeZones: showSafe, safeZonesBoth: safeBoth && !wideVideo, platform});
     if (r.success) {
       lastGood.current = r.data;
       return {ok: r.data, error: null};
@@ -128,7 +145,7 @@ export const Preview: React.FC = () => {
     return () => ro.disconnect();
   }, [W, H]);
 
-  const duration = timeline ? Math.max(1, Math.ceil(end(timeline) * timeline.format.fps)) : 1;
+  const duration = timeline ? Math.max(1, Math.ceil((end(timeline) + leadOf(timeline)) * timeline.format.fps)) : 1;
   const fpsV = timeline?.format.fps ?? 30;
 
   useEffect(() => {
@@ -174,17 +191,17 @@ export const Preview: React.FC = () => {
         ) : null}
       </div>
       <div className="transport">
-        <button title="Back 1 second" onClick={() => player.current?.seekTo(Math.max(0, frame - fpsV))}>
+        <button title="Back 1 second" onClick={() => seek(now() - 1)}>
           «
         </button>
         <button className="play" title="Play / pause (space)" onClick={() => player.current?.toggle()}>
           {playing ? '❚❚' : '▶'}
         </button>
-        <button title="Forward 1 second" onClick={() => player.current?.seekTo(Math.min(duration - 1, frame + fpsV))}>
+        <button title="Forward 1 second" onClick={() => seek(Math.min(now() + 1, (duration - 1) / fpsV - lead()))}>
           »
         </button>
         <span className="time">
-          {fmt(frame / fpsV)} / {fmt(duration / fpsV)}
+          {fmt(frame / fpsV)} / {fmt(duration / fpsV - lead())}
         </span>
         <span className="grow" />
         {/* One pill: − 100% + share one rounded frame. */}
@@ -542,7 +559,7 @@ const Overlay: React.FC<{k: number}> = ({k}) => {
     const fr = o.getBoundingClientRect();
     const px = e.clientX - fr.left;
     const py = e.clientY - fr.top;
-    const t = (get().timeline && player.current ? player.current.getCurrentFrame() : 0) / tl.format.fps;
+    const t = now();
     const inside = (b: Box | null) => b && px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h;
     for (const tr of [...tl.tracks].reverse()) {
       if (tr.hidden) continue;

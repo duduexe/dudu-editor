@@ -47,6 +47,20 @@ const today = new Date().toISOString().slice(2, 10).replace(/-/g, '');
 const src = args[0] ?? 'timeline.json';
 const name = opt('--name', `${today}_${path.basename(src, '.json')}`);
 const timeline = JSON.parse(fs.readFileSync(src, 'utf8'));
+// The cover block: layers at negative times are the cover, not part of the video. They are
+// never drawn in the video (they end at 0 s); when there is a block, it is the cover picture (rendered at its middle).
+const COVER_LEAD = 1; // same as editor/src/store.ts
+// Cover layers never move: no entrance, exit or loop.
+const coverStillItem = ({anim, ...i}) => {
+  const p = {...i.props};
+  for (const k of ['animIn', 'animOut', 'animLoop']) if (k in p) p[k] = 'none';
+  if (i.type === 'picture' || i.type === 'text') p.still = true;
+  return {...i, props: p};
+};
+const coverBlock = (timeline.tracks ?? []).some((tr) => (tr.items ?? []).some((i) => i.start < 0))
+  ? {...timeline, tracks: timeline.tracks.map((tr) => ({...tr, items: (tr.items ?? []).filter((i) => i.start < 0).map(coverStillItem).map((i) => ({...i, start: Math.round((i.start + COVER_LEAD) * 1000) / 1000}))}))}
+  : null;
+const coverStill = (platform) => (coverBlock ? [{...coverBlock, platform}, Math.round((COVER_LEAD / 2) * timeline.format.fps)] : [{...timeline, platform}, Math.round((timeline.cover?.time ?? cover) * timeline.format.fps)]);
 // A wide video is for YouTube; its only safe zone is the margin all round.
 const wideVideo = timeline.format.width > timeline.format.height;
 fs.mkdirSync(out, {recursive: true});
@@ -97,12 +111,15 @@ if (saveMode) {
   else extra.push(postMode ? '--crf=15' : '--crf=18', postMode ? '--max-rate=20M' : '--max-rate=30M', postMode ? '--buffer-size=40M' : '--buffer-size=60M');
   // The cover: their own picture when they chose one, else the chosen frame (0.5 s when none was chosen).
   let n = 1;
-  const coverImage = timeline.cover?.image && fs.existsSync(path.join('public', timeline.cover.image)) ? path.join('public', timeline.cover.image) : '';
+  const coverImage = !coverBlock && timeline.cover?.image && fs.existsSync(path.join('public', timeline.cover.image)) ? path.join('public', timeline.cover.image) : '';
   const coverExt = coverImage ? path.extname(coverImage).slice(1).toLowerCase() || 'png' : 'png';
   const coverTarget = () => path.join(out, `${name}_cover_v${String(n).padStart(2, '0')}.${coverExt}`);
   while (fs.existsSync(coverTarget())) n++;
   if (coverImage) fs.copyFileSync(coverImage, coverTarget());
-  else remotion('still', {...timeline, platform: savePlatforms[0]}, coverTarget(), [`--frame=${Math.round((timeline.cover?.time ?? cover) * timeline.format.fps)}`, `--scale=${postMode ? 1 : scale}`]);
+  else {
+    const [props, at] = coverStill(savePlatforms[0]);
+    remotion('still', props, coverTarget(), [`--frame=${at}`, `--scale=${postMode ? 1 : scale}`]);
+  }
   console.log(`SAVED ${path.relative('exports', coverTarget())}`);
   // The cover is also drawn on the very first frame of each video (1/30 s). Finder, Photos and the iPhone Files app
   // show that frame as the video's picture and ignore the artwork stored inside (the user "when I add a
@@ -174,7 +191,10 @@ const mainPlatform = wideVideo ? 'youtube' : 'tiktok';
 remotion('render', {...timeline, platform: mainPlatform}, file(mainPlatform, 'mp4'), ['--concurrency=4']);
 if (!wideVideo) remotion('render', {...timeline, platform: 'instagram'}, file('instagram', 'mp4'), ['--concurrency=4']);
 if (noCaptions) remotion('render', {...timeline, platform: mainPlatform, hideCaptions: true}, file('nocaptions', 'mp4'), ['--concurrency=4']);
-remotion('still', {...timeline, platform: mainPlatform}, file('cover', 'png'), [`--frame=${Math.round((timeline.cover?.time ?? cover) * timeline.format.fps)}`]);
+{
+  const [props, at] = coverStill(mainPlatform);
+  remotion('still', props, file('cover', 'png'), [`--frame=${at}`]);
+}
 
 // Captions as an .srt file: one entry per caption line.
 const stamp = (s) => {

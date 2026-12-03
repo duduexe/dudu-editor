@@ -7,6 +7,13 @@ URL="http://localhost:$PORT"
 say_problem() { osascript -e "display dialog \"$1\" with title \"Dudu Editor\" buttons {\"OK\"} default button 1" >/dev/null; exit 1; }
 command -v npm >/dev/null || say_problem "Node.js is not installed. Ask Claude to set it up."
 PID="$(lsof -nP -iTCP:$PORT -sTCP:LISTEN -t | head -1)"
+# New log when the old one passes 20 MB (2026-12-01, backup check: it had reached 422 MB of page-reload lines).
+# The old log is kept in "_old logs" (left out of backups; older ones go to the Trash only through storage_tidy.py).
+if [ -f .editor.log ] && [ "$(stat -f%z .editor.log)" -gt 20000000 ]; then
+  mkdir -p "_old logs"
+  OLD="_old logs/$(date +%y%m%d_%H%M)_editor.log"
+  if [ -z "$PID" ]; then mv .editor.log "$OLD"; else cp .editor.log "$OLD" && : > .editor.log; fi
+fi
 if [ -n "$PID" ]; then
   ps -o command= -p "$PID" | grep -q vite || say_problem "Another program is using port $PORT. Close it and try again."
 fi

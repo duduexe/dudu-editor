@@ -1,6 +1,6 @@
 import React, {useContext} from 'react';
-import {Audio, Video} from '@remotion/media';
-import {AbsoluteFill, Sequence, interpolate, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
+import {Audio, Video as MediaVideo} from '@remotion/media';
+import {AbsoluteFill, Img, Sequence, interpolate, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
 import {colors, easeOut, fonts} from '../brand';
 import {clamp} from '../anim';
 import type {VideoItem, Zoom} from '../schema';
@@ -13,6 +13,17 @@ import {footageFxCss, fxOnVideo, noFootageFx} from '../graphics/VideoFx';
 import {zoomMoveScale} from '../graphics/Zoom';
 import {maskCss} from '../mask';
 import {KeySvg} from '../greenScreen';
+
+// A picture on a video row (the user, feedback: "drag a picture in the video part of the timeline, to have
+// pictures as standalone video parts"): drawn as a still that fills the frame like a clip, so zooms, filters,
+// transitions and moves work on it the same way. Films go to the normal video player.
+export const isPictureSrc = (src: string) => /\.(png|jpe?g|webp|gif|heic|avif)$/i.test(src);
+const Video: React.FC<React.ComponentProps<typeof MediaVideo>> = (props) => {
+  const src = String(props.src ?? '');
+  if (!isPictureSrc(src)) return <MediaVideo {...props} />;
+  const fit = (props as {objectFit?: React.CSSProperties['objectFit']}).objectFit ?? 'cover';
+  return <Img src={src} style={{width: '100%', height: '100%', objectFit: fit, ...((props as {style?: React.CSSProperties}).style ?? {})}} />;
+};
 
 // Height of the horizontal band (16:9 on a 1080 px wide frame).
 const BAND = 608;

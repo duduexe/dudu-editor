@@ -43,7 +43,7 @@ export const words: Record<string, string> = {
   // Ask Claude window tabs
   '✨ Change this video': '✨ Modifier cette vidéo',
   '💡 Share a learning': '💡 Partager un apprentissage',
-  '🛠 Ask for an editor change': '🛠 Demander un changement de l’éditeur',
+  '🛠 Ask for an editor change': '🛠 Demander à l’ingénieur du studio',
 
   // Snap and zoom
   'Snap': 'Aimant',
@@ -106,6 +106,10 @@ export const words: Record<string, string> = {
   'Drag to move the mask': 'Glisser pour déplacer le masque',
   'Draw around what you want to keep: press, drag all the way round, release. Draw again to add another area.': 'Dessinez autour de ce que vous voulez garder : appuyez, faites tout le tour, relâchez. Dessinez à nouveau pour ajouter une autre zone.',
   'Move the white line over this item to drag it on the video.': 'Placez la ligne blanche sur cet élément pour le faire glisser sur la vidéo.',
+  // Beats of the music (montage on the beat, 30 Nov 2026)
+  'Find the beats of this music: marks show under it (bigger at the start of each bar, pink on drops) and items snap to them': 'Trouver les temps de cette musique : des repères s’affichent dessous (plus grands au début de chaque mesure, roses aux montées) et les éléments s’y aimantent',
+  'The beat finder could not read the music:': 'Le détecteur de rythme n’a pas pu lire la musique :',
+  'No music found on the timeline.': 'Aucune musique trouvée sur la timeline.',
 };
 
 export const patterns: [RegExp, string][] = [

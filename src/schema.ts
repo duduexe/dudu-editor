@@ -50,6 +50,7 @@ import {retroPopupSchema} from './graphics/RetroPopup';
 import {twoSizeHeadlineSchema} from './graphics/TwoSizeHeadline';
 import {curvedTextSchema} from './graphics/CurvedText';
 import {commandGridSchema} from './graphics/CommandGrid';
+import {lightningStrikeSchema} from './graphics/LightningStrike';
 import {maskSchema} from './mask';
 import {keySchema} from './greenScreen';
 import {animSchema} from './clipAnim';
@@ -57,7 +58,8 @@ import {animSchema} from './clipAnim';
 // Times are in seconds. Frames are computed from format.fps at render time.
 const timing = {
   id: z.string().min(1),
-  start: z.number().min(0),
+  // Below 0 = the cover block in front of the video: never drawn in a render of the video.
+  start: z.number().min(-5),
   duration: z.number().positive(),
 };
 
@@ -188,6 +190,8 @@ export const graphicItemSchema = z.discriminatedUnion('type', [
   z.object({...graphic, type: z.literal('twoSizeHeadline'), props: twoSizeHeadlineSchema}),
   z.object({...graphic, type: z.literal('curvedText'), props: curvedTextSchema}),
   z.object({...graphic, type: z.literal('commandGrid'), props: commandGridSchema}),
+  // 2026-12-01: lightning bolt with flash, sparks and crackles (video 261130_reel_video_2)
+  z.object({...graphic, type: z.literal('lightningStrike'), props: lightningStrikeSchema}),
 ]);
 
 // Types that change the look of the footage instead of sitting on it as a graphic.
@@ -295,9 +299,10 @@ export const timelineSchema = z.object({
   // The message people get in their DMs when they comment the keyword (comment-to-DM tools such as ManyChat). Not drawn on the video.
   commentKeyword: z.string().optional(),
   commentDm: z.string().optional(),
-  // Trial versions: other opening titles to test as trial reels. Each trial holds one new text per
-  // line of the opening title (same order as the lines found in the first seconds); "made" = the copy project made from it.
-  trialTitles: z.array(z.object({id: z.string(), lines: z.array(z.string()), made: z.string().optional()})).optional(),
+  // Trial versions: other opening titles to test as trial reels. Each trial is one
+  // short title and one subtitle that replace the opening title, shown all at once; "made" = the copy project made from it.
+  // "lines" = the old way (one text per line found in the first seconds), kept so older projects still open.
+  trialTitles: z.array(z.object({id: z.string(), title: z.string().optional(), subtitle: z.string().optional(), lines: z.array(z.string()).optional(), made: z.string().optional()})).optional(),
   trialOf: z.string().optional().describe('Set on a trial copy: the project it was made from.'),
   // true = no background colour, for exports with a transparent background (overlays).
   transparent: z.boolean().default(false),

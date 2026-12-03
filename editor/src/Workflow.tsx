@@ -147,12 +147,18 @@ export const ViewTabs: React.FC = () => {
 // The raw clips folder. A path pasted from Terminal
 // ("Mobile\\ Documents") is cleaned, then the editor checks that the folder exists and counts the videos.
 // The full, clean path is what Claude reads in plan.json.
+// "3 videos, 12 pictures", "12 pictures" or "0 videos" when the folder has neither.
+const folderCount = (v: number, p: number): string => {
+  const vs = `${v} video${v === 1 ? '' : 's'}`;
+  const ps = `${p} picture${p === 1 ? '' : 's'}`;
+  return v && p ? `${vs}, ${ps}` : p ? ps : vs;
+};
 const FolderInput: React.FC<{value: string; onChange: (v: string) => void}> = ({value, onChange}) => {
-  const [check, setCheck] = useState<{ok: boolean; full: string; videos?: string[]; error?: string} | null>(null);
+  const [check, setCheck] = useState<{ok: boolean; full: string; videos?: string[]; pictures?: string[]; error?: string} | null>(null);
   useEffect(() => {
     if (!value.trim()) return setCheck(null);
     const t = setTimeout(async () => {
-      const r = await api<{ok: boolean; clean: string; full: string; videos?: string[]; error?: string}>('/api/folder/check', {method: 'POST', body: JSON.stringify({path: value})});
+      const r = await api<{ok: boolean; clean: string; full: string; videos?: string[]; pictures?: string[]; error?: string}>('/api/folder/check', {method: 'POST', body: JSON.stringify({path: value})});
       setCheck(r);
       if (r.ok && r.full !== value) onChange(r.full);
     }, 600);
@@ -165,7 +171,7 @@ const FolderInput: React.FC<{value: string; onChange: (v: string) => void}> = ({
       {check ? (
         <p className="note">
           {check.ok
-            ? `✓ Folder found: ${check.videos?.length ?? 0} video${check.videos?.length === 1 ? '' : 's'} inside.`
+            ? `✓ Folder found: ${folderCount(check.videos?.length ?? 0, check.pictures?.length ?? 0)} inside.`
             : check.error
               ? `✗ ${check.error}`
               : '✗ Folder not found. Tip: in Finder, right-click the folder, hold Option, choose "Copy … as Pathname", and paste it here.'}
@@ -365,6 +371,26 @@ const sendRequest = async (kind: 'storyboard' | 'montage', description: string, 
   return r;
 };
 
+// The title of a request's status card. Every kind has its own (the user the brand kit card said
+// "Storyboard"); a kind added later shows a neutral "Claude request", never another job's name.
+const requestTitles: Record<string, string> = {
+  storyboard: 'Storyboard',
+  montage: 'Video montage',
+  background: 'AI background',
+  cover: 'Picture Cover with AI',
+  toolscript: 'Script for a paid tool',
+  postcaption: 'Video Caption',
+  question: 'Your question',
+  brandkit: 'Brand kit: filling your preferences',
+  graphic: 'Graphic animation',
+  video: 'Video animation',
+  change: 'Change to an animation',
+  other: 'Other video change',
+  batch: 'Several requests together',
+};
+const requestTitle = (r: AskRequest): string =>
+  r.kind === 'montage' && r.update ? 'Update the video montage' : requestTitles[r.kind] ?? 'Claude request';
+
 // The last storyboard or montage request, with its status, and the prompt to paste in a Claude chat
 // when Claude Code could not run on them Mac.
 export const RequestStatus: React.FC<{r: AskRequest | undefined}> = ({r}) => {
@@ -381,7 +407,7 @@ export const RequestStatus: React.FC<{r: AskRequest | undefined}> = ({r}) => {
   return (
     <div className={`req req-${r.status}`}>
       <div className="req-head">
-        <b>{r.kind === 'montage' ? (r.update ? 'Update the video montage' : 'Video montage') : r.kind === 'background' ? 'AI background' : r.kind === 'cover' ? 'Picture Cover with AI' : r.kind === 'toolscript' ? 'Script for a paid tool' : r.kind === 'postcaption' ? 'Video Caption' : r.kind === 'question' ? 'Your question' : 'Storyboard'}</b>
+        <b>{requestTitle(r)}</b>
         <span className="grow" />
         <span className={`req-status s-${r.status}`}>
           {statusLabel[r.status]}
@@ -447,7 +473,8 @@ export const PlanPage: React.FC = () => {
   const up = (patch: Partial<Plan>) => setPlan({...plan, ...patch});
   const folders = plan.footageFolders?.length ? plan.footageFolders : [plan.footageFolder];
   const setFolders = (list: string[]) => up({footageFolders: list, footageFolder: list.find((f) => f.trim()) ?? ''});
-  const clips = media.filter((m) => m.kind === 'video');
+  // Videos, and the pictures added as clips for this video (a montage of pictures only, the user).
+  const clips = media.filter((m) => m.kind === 'video' || (m.kind === 'image' && plan.footage.includes(m.src)));
   const last = [...requests].reverse().find((r) => r.kind === 'storyboard');
   const addClips = async (files: FileList) => {
     const added: string[] = [];
@@ -569,7 +596,7 @@ export const PlanPage: React.FC = () => {
         <p className="note">Or add the clips here and tick the ones for this video:</p>
         <label className="upload-btn">
           {uploading ? `Adding ${uploading}…` : '+ Add clips'}
-          <input type="file" accept="video/*" multiple hidden onChange={(e) => e.target.files?.length && addClips(e.target.files)} />
+          <input type="file" accept="video/*,image/*" multiple hidden onChange={(e) => e.target.files?.length && addClips(e.target.files)} />
         </label>
         <div className="wf-clips">
           {clips.map((m) => (
@@ -579,10 +606,8 @@ export const PlanPage: React.FC = () => {
                 checked={plan.footage.includes(m.src)}
                 onChange={(e) => up({footage: e.target.checked ? [...plan.footage, m.src] : plan.footage.filter((x) => x !== m.src)})}
               />
-              <video src={`/${m.src}#t=0.5`} muted preload="metadata" />
-              <span>
-                {m.name} · {Math.round(m.duration)} s
-              </span>
+              {m.kind === 'image' ? <img src={`/${m.src}`} alt="" loading="lazy" /> : <video src={`/${m.src}#t=0.5`} muted preload="metadata" />}
+              <span>{m.kind === 'image' ? `${m.name} · picture` : `${m.name} · ${Math.round(m.duration)} s`}</span>
             </label>
           ))}
           {!clips.length ? <p className="note">No clips yet.</p> : null}
@@ -1534,10 +1559,6 @@ const coverPriceOf = (tool: string) => (tool === 'claude' ? 'free, drawn with co
 export const CoverAI: React.FC<{name: string; hasImage: boolean}> = ({name}) => {
   useTools();
   const cover = useStore((s) => s.timeline?.cover as {time?: number; image?: string} | undefined);
-  const [styleNote, setStyleNote] = useState('');
-  useEffect(() => {
-    void api<{summary: string}>('/api/cover-style').then((s) => setStyleNote(s.summary), () => undefined);
-  }, []);
   const [useVideo, setUseVideo] = useState(true);
   const [title, setTitle] = useState('');
   const [small, setSmall] = useState('');
@@ -1600,15 +1621,16 @@ export const CoverAI: React.FC<{name: string; hasImage: boolean}> = ({name}) => 
         start: 0,
         end: 0,
         description: [
-          `STYLE COVER. Tool: ${price}. Tool id: ${tool}.`,
+          // the user "do not put pre-saved design in there": only what they types and the pictures they gives.
+          `STYLE COVER. NO SAVED STYLE. Tool: ${price}. Tool id: ${tool}.`,
           useVideo ? `Picture of the person: ${videoPic}.` : '',
           refs.length
             ? `Pictures uploaded for this cover (inside public/; look at each one: the person to cut out, or a logo or screenshot to show small): ${refs.map((r) => r.src).join(', ')}.`
             : '',
           `Title, big lines: "${title.trim()}".`,
-          `Small orange line: "${small.trim() || '(none)'}".`,
+          `Subtitle: "${small.trim() || '(none)'}".`,
           `Topic of the little icon: ${topic.trim() || 'pick one that fits the title'}.`,
-          more.trim() ? `More wishes: ${more.trim()}` : '',
+          more.trim() ? `Other requests: ${more.trim()}` : '',
         ]
           .filter(Boolean)
           .join(' '),
@@ -1621,11 +1643,6 @@ export const CoverAI: React.FC<{name: string; hasImage: boolean}> = ({name}) => 
   return (
     <div className="wf-card" style={{marginTop: 12, padding: 14, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10, width: '100%', boxSizing: 'border-box'}}>
       <h3 style={{margin: 0}}>Make my cover with AI</h3>
-      {styleNote ? (
-        <p className="note" style={{margin: 0}}>
-          {styleNote}
-        </p>
-      ) : null}
       <label className="row-label" style={{marginBottom: -4}}>
         1. Pictures for the AI
       </label>
@@ -1638,6 +1655,8 @@ export const CoverAI: React.FC<{name: string; hasImage: boolean}> = ({name}) => 
           {busy === 'refs' ? 'Adding…' : '+ Upload pictures (you, a logo, a screenshot)'}
           <input type="file" accept="image/*" multiple hidden onChange={(e) => void addRefs(Array.from(e.target.files ?? []))} />
         </label>
+        {/* the user paste pictures as well as upload them. */}
+        <textarea className="wf-text cover-ref-paste" rows={1} placeholder="Or click here and paste pictures (Cmd+V)" value="" onChange={() => undefined} onPaste={onPaste} />
         {refs.map((r) => (
           <span key={r.src} className="cover-ref">
             <img src={`/${r.src}`} alt="" />
@@ -1651,13 +1670,13 @@ export const CoverAI: React.FC<{name: string; hasImage: boolean}> = ({name}) => 
         2. Text on the cover
       </label>
       <input style={field} placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
-      <input style={field} placeholder="Small orange line (optional)" value={small} onChange={(e) => setSmall(e.target.value)} />
-      <input style={field} placeholder="Little icon about (optional)" value={topic} onChange={(e) => setTopic(e.target.value)} />
+      <input style={field} placeholder="Subtitle (optional)" value={small} onChange={(e) => setSmall(e.target.value)} />
+      <input style={field} placeholder="Little icon (optional)" value={topic} onChange={(e) => setTopic(e.target.value)} />
       <textarea
         className="wf-text"
         rows={2}
         style={field}
-        placeholder="Anything else for the AI (optional). You can paste pictures here (Cmd+V)."
+        placeholder="Other requests (optional). You can paste pictures here too (Cmd+V)."
         value={more}
         onChange={(e) => setMore(e.target.value)}
         onPaste={onPaste}

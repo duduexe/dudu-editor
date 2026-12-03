@@ -8,61 +8,93 @@ import {RequestStatus} from './Workflow';
 import {DestPicker, getDest, reloadRequests, useRequests} from './AskClaude';
 import type {TL} from './types';
 
+// Simpler: "it should just suggest a simple title and subtitle that basically appears all at once
+// in replacement of the existing one. It should also be short and catchy." The old way listed every text of the first
+// seconds as a line (mouth timings, spoken caption pills), which made 7 confusing boxes. Now only the title text items
+// count: the biggest is the title, the next one the subtitle. Each copy shows the new title and subtitle together, for
+// the whole time of the old title, with no letter by letter or word by word build.
 export const TITLE_SECONDS = 3;
-// The props that hold words shown on screen. Other string props (colours, files, presets) are never touched.
-const WORD_KEYS = ['text', 'title', 'headline', 'heading', 'hook', 'subline', 'word'];
-const SKIP_TYPES = new Set(['relight', 'filter', 'videoFx', 'zoom', 'voiceZone', 'transition', 'picture', 'lottie']);
+const SHOW_IN = 0.15; // seconds of the quick fade: the whole title is there at once
 
-type Item = {id: string; start: number; type?: string; props: Record<string, unknown>};
-const openingItems = (tl: TL) =>
-  tl.tracks
-    .filter((t) => t.kind === 'graphics')
-    .flatMap((t) => t.items as unknown as Item[])
-    .filter((i) => i.start < TITLE_SECONDS && !SKIP_TYPES.has(i.type ?? ''))
-    .sort((a, b) => a.start - b.start);
+type Item = {id: string; start: number; duration: number; type?: string; props: Record<string, unknown>};
+type Track = {kind: string; items: Item[]};
+const sizeOf = (i: Item) => Number((i.props.style as {size?: number} | undefined)?.size ?? 0);
 
 // Settings saved as text (for example a screen recording's camera moves: {"rec":[1880,1004],...}) are not words on
 // screen.
 const looksLikeWords = (v: string) => !/^\s*[[{]/.test(v) && !/"\s*:/.test(v) && !/^[\w.-]+\.(png|jpe?g|gif|mp4|mov|webm|json|svg)$/i.test(v.trim());
 
-// The lines of the opening title, in the order they appear, each once (a title drawn on several layers counts once;
-// "352|Video Templates|for Claude" style texts are split into their lines).
-export const openingLines = (tl: TL): string[] => {
-  const out: string[] = [];
-  for (const i of openingItems(tl))
-    for (const k of WORD_KEYS) {
-      const v = i.props[k];
-      if (typeof v !== 'string' || !looksLikeWords(v)) continue;
-      for (const part of v.split('|').map((x) => x.trim())) if (part && !out.includes(part)) out.push(part);
-    }
-  return out;
+// The text items of the opening title: plain text graphics that start in the first seconds, biggest first.
+const titleItems = (tl: TL): Item[] =>
+  (tl.tracks as unknown as Track[])
+    .filter((t) => t.kind === 'graphics')
+    .flatMap((t) => t.items)
+    .filter((i) => i.type === 'text' && i.start < TITLE_SECONDS && typeof i.props.text === 'string' && i.props.text.trim() !== '' && looksLikeWords(i.props.text))
+    .sort((a, b) => sizeOf(b) - sizeOf(a) || a.start - b.start);
+
+const oneLine = (s: string) => s.replace(/\s*\n\s*/g, ' ').trim();
+export const openingTitle = (tl: TL): {title: string; subtitle: string} => {
+  const [t, s] = titleItems(tl);
+  return {title: t ? oneLine(String(t.props.text)) : '', subtitle: s ? oneLine(String(s.props.text)) : ''};
 };
 
-// A copy of the timeline with the opening lines swapped. An empty new line keeps the original words.
-export const withTrial = (tl: TL, original: string[], next: string[]): TL => {
-  const copy = structuredClone(tl);
-  const ids = new Set(openingItems(tl).map((i) => i.id));
-  for (const t of copy.tracks) {
-    if (t.kind !== 'graphics') continue;
-    for (const i of t.items as unknown as Item[]) {
-      if (!ids.has(i.id)) continue;
-      for (const k of WORD_KEYS) {
-        const v = i.props[k];
-        if (typeof v !== 'string' || !v.trim() || !looksLikeWords(v)) continue;
-        i.props[k] = v
-          .split('|')
-          .map((part) => {
-            const n = original.indexOf(part.trim());
-            return n >= 0 && next[n]?.trim() ? next[n].trim() : part;
-          })
-          .join('|');
-      }
-    }
+// A title that was on two lines stays on two lines (it was sized for that): the words are split where the halves are
+// closest in length.
+const likeOriginal = (next: string, original: string) => {
+  const words = next.trim().split(/\s+/);
+  if (!original.includes('\n') || next.includes('\n') || words.length < 2) return next.trim();
+  let best = 1;
+  let gap = Infinity;
+  for (let k = 1; k < words.length; k++) {
+    const d = Math.abs(words.slice(0, k).join(' ').length - words.slice(k).join(' ').length);
+    if (d < gap) [gap, best] = [d, k];
   }
+  return `${words.slice(0, best).join(' ')}\n${words.slice(best).join(' ')}`;
+};
+
+// A copy of the timeline with the opening title replaced: the new title and subtitle appear together, for the whole
+// time of the old title. An empty box keeps the words of the title now (still shown all at once). Other parts of the
+// old title (a third text) are taken out; captions, effects and everything else stay as they are.
+export const withTrial = (tl: TL, title: string, subtitle: string): TL => {
+  const copy = structuredClone(tl);
+  const items = titleItems(copy);
+  if (!items.length) return copy;
+  const start = Math.min(...items.map((i) => i.start));
+  const end = Math.max(...items.map((i) => i.start + i.duration));
+  const showAll = (i: Item, text: string) => {
+    i.props.text = likeOriginal(text || String(i.props.text), String(i.props.text));
+    i.start = start;
+    i.duration = Math.round((end - start) * 1000) / 1000;
+    i.props.animIn = 'fade'; // not 'none': balloon letters then build in by themselves, letter by letter
+    i.props.animDuration = SHOW_IN;
+  };
+  const [main, sub, ...rest] = items;
+  showAll(main, title.trim());
+  const tracks = copy.tracks as unknown as Track[];
+  if (sub) showAll(sub, subtitle.trim());
+  else if (subtitle.trim()) {
+    // No subtitle yet: one under the title, half its size, plain letters, same colour and font.
+    const st = (main.props.style ?? {}) as {size?: number; lineHeight?: number};
+    const size = Number(st.size ?? 120);
+    const subSize = Math.round(size * 0.5);
+    const lines = String(main.props.text).split('\n').length;
+    const extra: Item = structuredClone(main);
+    extra.id = `${main.id}-sub`;
+    extra.props.text = subtitle.trim();
+    extra.props.letters = 'plain';
+    delete extra.props.lineOne;
+    extra.props.style = {...(extra.props.style as object), size: subSize};
+    extra.props.y = Number(main.props.y ?? 960) + (size * Number(st.lineHeight ?? 1) * lines) / 2 + subSize * 0.8;
+    tracks.find((t) => t.items.includes(main))?.items.push(extra);
+  }
+  const drop = new Set(rest.map((i) => i.id));
+  for (const t of tracks) if (t.kind === 'graphics') t.items = t.items.filter((i) => !drop.has(i.id));
   return copy;
 };
 
-type Trial = {id: string; lines: string[]; made?: string};
+// "lines" = a trial made the old way (one text per line); it shows with empty boxes and its copy stays as it is.
+type Trial = {id: string; title?: string; subtitle?: string; lines?: string[]; made?: string};
+const hasWords = (t: Trial) => !!(t.title?.trim() || t.subtitle?.trim());
 const newId = () => Math.random().toString(36).slice(2, 8);
 
 export const TrialVersions: React.FC<{name: string}> = ({name}) => {
@@ -75,31 +107,23 @@ export const TrialVersions: React.FC<{name: string}> = ({name}) => {
   const requests = useRequests();
   const last = [...requests].reverse().find((r) => r.kind === 'postcaption' && r.description.startsWith('TRIAL TITLES'));
   if (!tl) return null;
-  const lines = openingLines(tl);
+  const now = openingTitle(tl);
   const isCopy = typeof tl.trialOf === 'string';
 
   const setTrials = (fn: (list: Trial[]) => Trial[]) =>
     edit((t) => {
-      t.trialTitles = fn(((t.trialTitles as Trial[] | undefined) ?? []).map((x) => ({...x, lines: [...x.lines]})));
+      t.trialTitles = fn(((t.trialTitles as Trial[] | undefined) ?? []).map((x) => ({...x})));
     });
-  const add = () => setTrials((l) => [...l, {id: newId(), lines: lines.map(() => '')}]);
+  const add = () => setTrials((l) => [...l, {id: newId(), title: '', subtitle: ''}]);
   // Changing a trial that was already made means a new copy next time (the old copy stays as it is).
-  const change = (id: string, n: number, v: string) =>
-    setTrials((l) =>
-      l.map((x) => {
-        if (x.id !== id) return x;
-        const ls = [...x.lines];
-        ls[n] = v;
-        return {id: x.id, lines: ls};
-      }),
-    );
+  const change = (id: string, key: 'title' | 'subtitle', v: string) =>
+    setTrials((l) => l.map((x) => (x.id !== id ? x : {id: x.id, title: x.title ?? '', subtitle: x.subtitle ?? '', [key]: v})));
   const remove = (id: string) => setTrials((l) => l.filter((x) => x.id !== id));
 
   const suggest = async () => {
-    const quoted = lines.map((l, n) => `${n + 1}. "${l}"`).join(' ');
     await api('/api/requests', {
       method: 'POST',
-      body: JSON.stringify({name, kind: 'postcaption', mode: getDest() === 'project' ? 'manual' : 'auto', start: 0, end: 0, description: `TRIAL TITLES. Count: ${count}. Opening title lines: ${quoted}. Wish: ${wish.trim() || '(no special wish)'}`}),
+      body: JSON.stringify({name, kind: 'postcaption', mode: getDest() === 'project' ? 'manual' : 'auto', start: 0, end: 0, description: `TRIAL TITLES. Count: ${count}. Title now: "${now.title}". Subtitle now: "${now.subtitle || '(none)'}". Wish: ${wish.trim() || '(no special wish)'}`}),
     });
     await reloadRequests();
   };
@@ -117,11 +141,11 @@ export const TrialVersions: React.FC<{name: string}> = ({name}) => {
       let n = 1;
       for (const t of trials) {
         if (t.made && names.has(t.made)) continue;
-        if (!t.lines.some((x) => x.trim())) continue;
+        if (!hasWords(t)) continue;
         while (names.has(`${name}_trial${n}`)) n++;
         const copyName = `${name}_trial${n}`;
         names.add(copyName);
-        const copy = withTrial(tl, lines, t.lines);
+        const copy = withTrial(tl, t.title ?? '', t.subtitle ?? '');
         delete copy.trialTitles;
         copy.trialOf = name;
         const res = await api<{name: string}>('/api/project/new', {method: 'POST', body: JSON.stringify({name: copyName})});
@@ -144,21 +168,25 @@ export const TrialVersions: React.FC<{name: string}> = ({name}) => {
     setBusy(false);
   };
 
-  const toMake = trials.filter((t) => t.lines.some((x) => x.trim()) && !t.made).length;
+  const toMake = trials.filter((t) => hasWords(t) && !t.made).length;
+  const shown: [string, string][] = [
+    ['Title', now.title],
+    ['Subtitle', now.subtitle || '(none)'],
+  ];
   return (
     <div style={{minWidth: 0, maxWidth: '100%', boxSizing: 'border-box', overflowWrap: 'anywhere'}}>
       <h2 style={{marginTop: 24}}>Trial versions</h2>
       {isCopy ? <p className="note">This video is a trial copy of {String(tl.trialOf).replace(/_/g, ' ')}. Make new trials from the original.</p> : null}
-      <p className="note">Test other titles at the start of the video as trial reels. Each trial becomes its own copy of the video with only the title words changed.</p>
-      {lines.length === 0 ? (
+      <p className="note">Test other titles at the start of the video as trial reels. Each trial is a short title and a subtitle that replace the title now and appear all at once. Each trial becomes its own copy of the video.</p>
+      {!now.title ? (
         <p className="note">No title found in the first {TITLE_SECONDS} seconds. Add a title at the start of the video first.</p>
       ) : (
         <>
           <label className="row-label">The title now</label>
           <div style={{display: 'flex', flexDirection: 'column', gap: 6, padding: 10, borderRadius: 12, background: 'var(--panel2)', border: '1px solid var(--control)', marginBottom: 12, boxSizing: 'border-box'}}>
-            {lines.map((l, n) => (
-              <div key={n} style={{display: 'flex', alignItems: 'baseline', gap: 8, minWidth: 0}}>
-                <span style={{flex: '0 0 auto', fontSize: 11, opacity: 0.6, width: 44}}>Line {n + 1}</span>
+            {shown.map(([k, l]) => (
+              <div key={k} style={{display: 'flex', alignItems: 'baseline', gap: 8, minWidth: 0}}>
+                <span style={{flex: '0 0 auto', fontSize: 11, opacity: 0.6, width: 56}}>{k}</span>
                 <b style={{minWidth: 0, overflowWrap: 'anywhere'}}>{l}</b>
               </div>
             ))}
@@ -172,13 +200,12 @@ export const TrialVersions: React.FC<{name: string}> = ({name}) => {
                   ×
                 </button>
               </div>
-              {lines.map((l, n) => (
-                <input key={n} title={`Line ${n + 1}: ${l}`} placeholder={`Line ${n + 1}: ${l}`} value={t.lines[n] ?? ''} onChange={(e) => change(t.id, n, e.target.value)} style={{width: '100%', minWidth: 0, boxSizing: 'border-box'}} />
-              ))}
+              <input title="Title: short and catchy" placeholder={`Title: ${now.title}`} value={t.title ?? ''} onChange={(e) => change(t.id, 'title', e.target.value)} style={{width: '100%', minWidth: 0, boxSizing: 'border-box', fontWeight: 600}} />
+              <input title="Subtitle" placeholder={`Subtitle: ${now.subtitle || 'a few words under the title'}`} value={t.subtitle ?? ''} onChange={(e) => change(t.id, 'subtitle', e.target.value)} style={{width: '100%', minWidth: 0, boxSizing: 'border-box'}} />
             </div>
           ))}
           <button onClick={add}>+ Add a trial I write myself</button>
-          <p className="note">An empty line keeps the words of the title now.</p>
+          <p className="note">An empty box keeps the words of the title now. Keep it short: a few words each.</p>
           <h3 style={{marginTop: 14}}>Or let Claude write them</h3>
           <label className="row-label">
             How many trials{' '}
@@ -190,7 +217,7 @@ export const TrialVersions: React.FC<{name: string}> = ({name}) => {
           </label>
           <textarea className="wf-text" rows={2} placeholder="Optional wish, for example: one with a question, one with a number" value={wish} onChange={(e) => setWish(e.target.value)} />
           <DestPicker />
-          <button className="cover-ai-btn" onClick={() => void suggest()} title="Claude writes other titles of about the same length, from what is said in the video">
+          <button className="cover-ai-btn" onClick={() => void suggest()} title="Claude writes short, catchy titles and subtitles from what is said in the video">
             Write the titles with Claude
           </button>
           {last ? <RequestStatus r={last} /> : null}

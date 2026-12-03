@@ -37,6 +37,7 @@ import {BalloonTitle, DuduIntro, StepPillFlip} from '../effects/EffectsR';
 import {DuduPhoneSteps} from '../effects/EffectsS';
 import {DuduOutro} from '../effects/EffectsT';
 import {CaptionPill} from '../effects/EffectsU';
+import {ChatNoEdit, ClaudeAnimates, ClaudeCuts, CountUp, EditingBar, FanCovers, GetEditor, PillStack, PreviewWall, RecPuff, TagTrio, VideoChatSwap} from '../effects/EffectsV';
 import {BlendText, Brackets, ChartGrow, CouchWall, CoverStory, CrayonWorld, DeliveryProp, EffectListCard, FlashEffect, FloatUp, GlassType, OrbitAround, PhotoWall3D, ProgressPills, SceneBuild, ScrunchIntro, ShoeKick, SpeedEffect, SpiderWeb} from '../effects/EffectsH';
 
 // Reel effects library (2026-10-23): one full-screen effect per item, drawn over the video track.
@@ -95,6 +96,12 @@ export const reelEffectNames = [
   'duduPresenter', 'balloonTitle', 'stepPillFlip', 'duduIntro', 'duduPhoneSteps', 'duduOutro',
   // 2026-11-22, a glass pill under the captions that hugs each line (video 261122_Reel_Analysis, src/effects/EffectsU.tsx)
   'captionPill',
+  // 2026-11-30, video "Free Video Editor with Claude" (261130_reel_video_2, src/effects/EffectsV.tsx)
+  'tagTrio', 'fanCovers', 'chatNoEdit', 'videoChatSwap', 'recPuff', 'pillStack', 'editingBar', 'countUp', 'previewWall', 'getEditor',
+  // 2026-12-01, glass scissors with the Claude spark snipping the pauses out of a film strip of their clips (same video, row 16)
+  'claudeCuts',
+  // 2026-12-01, Claude types animation code and the animation builds live in a preview beside it (same video, row 16)
+  'claudeAnimates',
 ] as const;
 
 // AI animations are split in two: Video animations need the person's face or body to work
@@ -275,6 +282,18 @@ const map: Record<(typeof reelEffectNames)[number], React.FC<EffectProps>> = {
   duduPhoneSteps: DuduPhoneSteps,
   duduOutro: DuduOutro,
   captionPill: CaptionPill,
+  tagTrio: TagTrio,
+  fanCovers: FanCovers,
+  chatNoEdit: ChatNoEdit,
+  videoChatSwap: VideoChatSwap,
+  recPuff: RecPuff,
+  pillStack: PillStack,
+  editingBar: EditingBar,
+  countUp: CountUp,
+  previewWall: PreviewWall,
+  getEditor: GetEditor,
+  claudeCuts: ClaudeCuts,
+  claudeAnimates: ClaudeAnimates,
 };
 
 export const ReelEffect: React.FC<z.infer<typeof reelEffectSchema>> = ({effect, demoLabel, speed, ...props}) => {

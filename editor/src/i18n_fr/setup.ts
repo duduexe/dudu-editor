@@ -197,7 +197,7 @@ export const words: Record<string, string> = {
   '+ Add brand kit files': '+ Ajouter des fichiers de charte',
   'Remove (kept in _backups/brand_kit)': 'Retirer (gardé dans _backups/brand_kit)',
   'Or paste your brand rules or a link to your brand kit here': 'Ou collez ici vos règles de marque ou un lien vers votre charte',
-  'Fill my preferences from it': 'Remplir mes préférences avec',
+  'Fill my preferences from it': 'Remplir mes préférences avec le kit',
   'Open a video project first (top left): the request waits in its list.': 'Ouvrez d’abord un projet vidéo (en haut à gauche) : la demande attend dans sa liste.',
   '⚠ Missing fonts': '⚠ Polices manquantes',
 

@@ -3,6 +3,7 @@ import {colors} from '../../src/brand';
 import {useSwatches} from './prefs';
 
 export const fmt = (s: number) => {
+  if (s < -0.001) return 'Cover'; // the cover block in front of 0:00
   const m = Math.floor(s / 60);
   const sec = s - m * 60;
   return `${String(m).padStart(2, '0')}:${sec.toFixed(1).padStart(4, '0')}`;

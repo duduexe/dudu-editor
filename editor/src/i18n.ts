@@ -1,4 +1,5 @@
 import {useSyncExternalStore} from 'react';
+import * as cover from './i18n_fr/cover';
 import * as app from './i18n_fr/app';
 import * as setup from './i18n_fr/setup';
 import * as plan from './i18n_fr/plan';
@@ -27,9 +28,11 @@ const KEY = 'dudu-lang';
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 // Round 2 lists come first so their more exact patterns are tried before the general ones of round 1.
-const parts = [inspector, timeline, ask, looks, library, app, setup, plan, storyboard, build];
+const parts = [cover, inspector, timeline, ask, looks, library, app, setup, plan, storyboard, build];
 const words = new Map<string, string>();
-const patterns: [RegExp, string][] = [];
+// A pattern's French is a text with $1, or a small function when a caught part needs French too (round 3).
+export type Rep = string | ((...m: string[]) => string);
+const patterns: [RegExp, Rep][] = [];
 for (const p of parts) {
   for (const [en, fr] of Object.entries(p.words)) words.set(norm(en), fr);
   patterns.push(...p.patterns);
@@ -43,7 +46,7 @@ export const toFrench = (s: string): string | null => {
   if (fr === undefined)
     for (const [re, rep] of patterns)
       if (re.test(n)) {
-        fr = n.replace(re, rep);
+        fr = typeof rep === 'string' ? n.replace(re, rep) : n.replace(re, rep as (...m: string[]) => string);
         break;
       }
   if (fr === undefined || fr === n) return null;
@@ -85,12 +88,24 @@ export const setLang = (next: Lang) => {
 // For code that builds a text itself: t('Save') gives 'Enregistrer' when French is on.
 export const t = (en: string) => (lang === 'fr' ? (toFrench(en) ?? en) : en);
 
-// Places whose words belong to the user or to a video, never translated.
-const SKIP = 'textarea, script, style, pre, code, [contenteditable="true"], [data-no-translate], [translate="no"], .stage, .settings-view, .sb-table, .sb-h, .sb-subtitle';
+// Places whose words belong to the user or to a video, never translated. .__remotion-player is every video drawing
+// (preview, caption and text samples): round 2 turned the sample caption "this is how" into "this est how".
+const SKIP = 'textarea, script, style, pre, code, [contenteditable="true"], [data-no-translate], [translate="no"], .stage, .__remotion-player, .sb-chip-text';
+// Places full of the user's words (the storyboard table, the settings file)...
+const USER = '.settings-view, .sb-table, .sb-h, .sb-subtitle';
+// ...where the editor's own buttons and tools inside them are still translated (round 3: the storyboard row
+// buttons "Edit this row myself", "Add media", "Scene after", "Delete" stayed English).
+const TOOLS = 'button, .sb-box, .sb-row-tools, .sb-row-edit-btns, .sb-del-ask, .sb-chip-state';
 const ATTRS = ['title', 'placeholder', 'aria-label', 'alt'];
 const textDone = new WeakMap<Text, {en: string; fr: string}>();
 const attrDone = new WeakMap<Element, Record<string, {en: string; fr: string}>>();
-const skipped = (el: Element | null) => !el || !!el.closest(SKIP);
+const skipped = (el: Element | null) => {
+  if (!el || el.closest(SKIP)) return true;
+  const user = el.closest(USER);
+  if (!user) return false;
+  const tool = el.closest(TOOLS);
+  return !(tool && user.contains(tool));
+};
 
 const doText = (n: Text) => {
   const v = n.nodeValue ?? '';

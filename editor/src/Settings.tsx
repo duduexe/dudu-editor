@@ -6,6 +6,7 @@ import {PreferenceSections} from './PrefsSections';
 import {Info} from './ui';
 import {putChoices, useChoices} from './prefs';
 import {hasClaudeProjects} from './AskClaude';
+import {LanguageChoice} from './LanguageChoice';
 
 // Settings tab: two parts.
 // - My preferences: preferences/<user>.md, the person's own style and wishes (captions, fonts, platform, feedback).
@@ -136,16 +137,29 @@ export const SettingsPage: React.FC = () => {
   return (
     <div className="wf-page wide settings">
       <h2>⚙ Settings</h2>
-      <div className="seg settings-tabs">
+      {/* the user the language choice lives in Your personal preferences; this marker stops the page-wide
+          placer in LanguageChoice.tsx from also putting it at the top of the page. */}
+      <span data-language-host hidden />
+      {/* the user "make it easier to see that the preferences and the editor learning are the main two tabs". */}
+      <div className="settings-tabs main-tabs" role="tablist">
         {(['preferences', 'rules'] as Part[]).map((p) => (
-          <button key={p} className={part === p ? 'on' : ''} onClick={() => switchTo(p)}>
-            {about[p].title}
+          <button key={p} role="tab" aria-selected={part === p} className={part === p ? 'on' : ''} onClick={() => switchTo(p)}>
+            <span className="main-tab-ico">{p === 'preferences' ? '🎨' : '📘'}</span>
+            <span className="main-tab-text">
+              <b>{about[p].title}</b>
+              <small>{p === 'preferences' ? 'Your style, tools and language' : 'How the editor works for everyone'}</small>
+            </span>
           </button>
         ))}
       </div>
       {/* the user how Claude chooses tools is part of My preferences, first. Since batch 8 the
           preferences are only sections of choices, each with a text box; the text below is for the editor rules. */}
-      {part === 'preferences' ? <PreferenceSections toolRules={<ToolRulesCard />} /> : null}
+      {part === 'preferences' ? (
+        <>
+          <LanguageChoice />
+          <PreferenceSections toolRules={<ToolRulesCard />} />
+        </>
+      ) : null}
       {part === 'rules' ? (
       <section className="wf-card">
         <div className="settings-head">

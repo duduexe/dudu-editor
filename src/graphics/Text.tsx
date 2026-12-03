@@ -58,6 +58,7 @@ export const textSchema = z.object({
   animDuration: z.number().min(0.05).default(0.35),
   letters: z.enum(['plain', 'balloonChrome']).default('plain').describe('balloonChrome = fat lilac chrome balloon letters (their own colours, edge and shadow; the text style still sets the rest).'),
   lineOne: z.number().min(0.2).max(3).default(1).describe('balloonChrome only: size of the first line compared to the others.'),
+  still: z.boolean().default(false).describe('No movement at all, not even the balloon letters inflating (the cover block, the user).'),
 });
 
 type CharLook = {opacity: number; ty: number; scale: number; sy: number; blur: number; bright: number; dim: boolean};
@@ -65,7 +66,7 @@ const letterIn = ['fadeReveal', 'letterPop', 'wave', 'drop', 'blurIn', 'textFill
 const letterOut = ['fadeLetters', 'cloud', 'melt'];
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
-export const Text: React.FC<z.infer<typeof textSchema>> = ({text, style, width, y, animIn, animOut, animLoop = 'none', animDuration, letters = 'plain', lineOne = 1}) => {
+export const Text: React.FC<z.infer<typeof textSchema>> = ({text, style, width, y, animIn, animOut, animLoop = 'none', animDuration, letters = 'plain', lineOne = 1, still = false}) => {
   const frame = useCurrentFrame();
   const {fps, durationInFrames} = useVideoConfig();
   useFontFile(style.font, style.fontFile);
@@ -255,8 +256,8 @@ export const Text: React.FC<z.infer<typeof textSchema>> = ({text, style, width, 
               lineHeight={style.lineHeight}
               align={style.align}
               lineOne={lineOne}
-              ownIn={animIn === 'none'}
-              ownOut={animOut === 'none'}
+              ownIn={animIn === 'none' && !still}
+              ownOut={animOut === 'none' && !still}
               look={
                 perLetter
                   ? (i) => {

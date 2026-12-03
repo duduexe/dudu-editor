@@ -317,11 +317,20 @@ type AskPic = {id: string; name: string; preview: string; src?: string};
 export const AskClaudeForm: React.FC<{onClose: () => void; prefill?: AskPrefill | null}> = ({onClose, prefill}) => {
   const s = get();
   const sel = find(s.timeline, s.selected);
-  const canChange = !!sel && sel.track.kind === 'graphics' && !['relight', 'filter', 'videoFx'].includes(sel.item.type ?? '');
+  // the user three choices only: Selected element(s) (any kind, all of them when several are selected),
+  // Other video change, Cover picture (the cover block in front of 0:00). New animations come from Build's "+".
+  const selItems = (() => {
+    const ids = s.multi.length > 1 ? s.multi : sel ? [sel.item.id] : [];
+    return (s.timeline?.tracks ?? []).flatMap((tr) => tr.items.filter((i) => ids.includes(i.id)).map((i) => ({track: tr, item: i})));
+  })();
+  const canChange = selItems.length > 0;
+  const [cover, setCover] = useState(!prefill && now() < 0);
   const isVideoAnim = (t?: string) => ['reelEffect', 'motionAnim', 'lottie', 'transition'].includes(t ?? '');
-  const [kind, setKind] = useState<AskRequest['kind']>(prefill ? prefill.kind : canChange ? 'change' : 'graphic');
-  const [start, setStart] = useState(Math.round((prefill ? prefill.start : sel && canChange ? sel.item.start : now()) * 10) / 10);
-  const [end, setEnd] = useState(Math.round((prefill ? prefill.end : sel && canChange ? sel.item.start + sel.item.duration : now() + 3) * 10) / 10);
+  const [kind, setKind] = useState<AskRequest['kind']>(prefill ? prefill.kind : canChange ? 'change' : 'other');
+  const selStart = selItems.length ? Math.min(...selItems.map((x) => x.item.start)) : now();
+  const selEnd = selItems.length ? Math.max(...selItems.map((x) => x.item.start + x.item.duration)) : now() + 3;
+  const [start, setStart] = useState(Math.round((prefill ? prefill.start : canChange ? selStart : Math.max(0, now())) * 10) / 10);
+  const [end, setEnd] = useState(Math.round((prefill ? prefill.end : canChange ? selEnd : Math.max(0, now()) + 3) * 10) / 10);
   const [template, setTemplate] = useState(prefill?.template ?? '');
   const [description, setDescription] = useState(prefill?.description ?? '');
   const [busy, setBusy] = useState(false);
@@ -379,13 +388,13 @@ export const AskClaudeForm: React.FC<{onClose: () => void; prefill?: AskPrefill 
         body: JSON.stringify({
           name: get().name,
           mode,
-          kind,
-          start,
-          end: Math.max(end, start + 0.2),
-          template,
-          description: withPics(description),
-          targetId: kind === 'change' && sel ? sel.item.id : undefined,
-          targetLabel: kind === 'change' && sel ? label(sel.track, sel.item) : undefined,
+          kind: cover ? 'other' : kind,
+          start: cover ? -1 : start,
+          end: cover ? 0 : Math.max(end, start + 0.2),
+          template: cover ? '' : template,
+          description: withPics(cover ? `[Cover picture] Change the cover block (the layers from -1 to 0 s), not the video: ${description}` : description),
+          targetId: !cover && kind === 'change' && selItems.length ? selItems.map((x) => x.item.id).join(',') : undefined,
+          targetLabel: !cover && kind === 'change' && selItems.length ? selItems.map((x) => label(x.track, x.item)).join(', ') : undefined,
         }),
       });
       await load();
@@ -405,20 +414,20 @@ export const AskClaudeForm: React.FC<{onClose: () => void; prefill?: AskPrefill 
     <div className="ask">
       <h2>✨ Ask Claude</h2>
       <div className="seg wide">
-        <button className={kind === 'graphic' ? 'on' : ''} onClick={() => setKind('graphic')}>
-          New graphic animation
+        <button className={!cover && kind === 'change' ? 'on' : ''} disabled={!canChange} onClick={() => (setCover(false), setKind('change'))} title={canChange ? 'Change what is selected on the timeline (all of it when several are selected)' : 'Select one or more things on the timeline first'}>
+          Selected element{selItems.length > 1 ? `s (${selItems.length})` : '(s)'}
         </button>
-        <button className={kind === 'video' ? 'on' : ''} onClick={() => setKind('video')}>
-          New video animation
-        </button>
-        <button className={kind === 'change' ? 'on' : ''} disabled={!canChange} onClick={() => setKind('change')} title={canChange ? '' : 'Select an animation on the timeline first'}>
-          Change the selected one
-        </button>
-        <button className={kind === 'other' ? 'on' : ''} onClick={() => setKind('other')} title="Anything else: cuts, captions, sounds, zooms, timing...">
+        <button className={!cover && kind !== 'change' ? 'on' : ''} onClick={() => (setCover(false), setKind(kind === 'change' ? 'other' : kind))} title="Anything else: cuts, captions, sounds, zooms, timing, a new animation...">
           Other video change
         </button>
+        <button className={cover ? 'on' : ''} onClick={() => setCover(true)} title="The cover block in front of 0:00 (not part of the video)">
+          Cover picture
+        </button>
       </div>
-      {kind === 'change' && sel ? <p className="note">Changing: {label(sel.track, sel.item)}</p> : null}
+      {!cover && kind === 'change' && selItems.length ? <p className="note">Changing: {selItems.map((x) => label(x.track, x.item)).join(', ')}</p> : null}
+      {cover ? <p className="note">Claude changes the cover block in front of 0:00 (title, picture, background, line around you), never the video.</p> : null}
+      {cover ? null : (
+        <>
       <div className="row">
         <span className="row-label">From</span>
         <div className="row-ctl">
@@ -435,7 +444,9 @@ export const AskClaudeForm: React.FC<{onClose: () => void; prefill?: AskPrefill 
           <span className="note"> ({Math.max(0, end - start).toFixed(1)} s)</span>
         </div>
       </div>
-      {kind !== 'other' ? (
+        </>
+      )}
+      {!cover && (kind === 'graphic' || kind === 'video') ? (
         <>
       <div className="row">
         <span className="row-label">Template</span>

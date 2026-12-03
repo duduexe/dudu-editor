@@ -13,6 +13,7 @@ import {DestPicker, getDest, reloadRequests, useRequests} from './AskClaude';
 import {LibraryButton} from './LibraryPanel';
 import {AskPopup} from './AskClaude';
 import {Library, loadUserFonts} from './Library';
+import {CoverStudio, backToVideo, saveCoverAndBack} from './CoverStudio';
 import type {TL} from './types';
 
 const isTyping = (e: KeyboardEvent) => {
@@ -99,7 +100,7 @@ export const App: React.FC = () => {
         else actions.remove();
       } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
-        const f = player.current?.getCurrentFrame() ?? 0;
+        const f = Math.round(now() * fps);
         const step = e.shiftKey ? fps : 1;
         seek((f + (e.key === 'ArrowLeft' ? -step : step)) / fps);
       } else if (e.key === 'Escape') set({selected: null});
@@ -186,20 +187,13 @@ const NewProject: React.FC<{onDone: (name: string) => void}> = ({onDone}) => {
   );
 };
 
-// Editing the Picture Cover by hand (its own small project, opened from the Plan tab).
+// Editing the Picture Cover (its own small project, opened from the Cover tab). the user.
 const CoverEditBar: React.FC<{name: string}> = ({name}) => {
   const [busy, setBusy] = useState(false);
-  const back = async (main: string) => {
-    await openProject(main);
-    set({view: 'plan'});
-  };
-  const main = name.replace(/__cover$/, '');
   const apply = async () => {
     setBusy(true);
     try {
-      await save();
-      await api('/api/cover/apply', {method: 'POST', body: JSON.stringify({name, time: now()})});
-      await back(main);
+      await saveCoverAndBack(name);
     } catch (e) {
       alert(String((e as Error).message));
     }
@@ -212,7 +206,7 @@ const CoverEditBar: React.FC<{name: string}> = ({name}) => {
       <button className="primary" disabled={busy} onClick={() => void apply()}>
         {busy ? 'Saving…' : 'Save as my cover'}
       </button>
-      <button disabled={busy} onClick={() => void save().then(() => back(main))}>
+      <button disabled={busy} onClick={() => void backToVideo(name)}>
         Back without changing the cover
       </button>
     </>
@@ -475,201 +469,20 @@ const Versions: React.FC<{name: string; onClose: () => void}> = ({name, onClose}
 // The cover of the post: a frame of the video (the white line on the timeline) or their own picture.
 // It is saved in the project and exported next to the video (…_cover_vNN.png).
 // Also shown inside the Build sidebar ("Cover" section, inline: no window frame, no close button).
-export const CoverBox: React.FC<{name: string; onClose: () => void; inline?: boolean}> = ({name, onClose, inline}) => {
-  const cover = useStore((s) => s.timeline?.cover as {time?: number; image?: string} | undefined);
-  const platform = usePlatform();
-  const wideCover = platform === 'youtube';
-  useFrame(); // the button shows where the white line is, live
-  const [pic, setPic] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const [aiOpen, setAiOpen] = useState(false);
-  // the user under "A moment of the video", ask Claude to change the chosen frame (for example take the captions off).
-  const [frameWish, setFrameWish] = useState('');
-  const [frameSent, setFrameSent] = useState(false);
-  const requests = useRequests();
-  const lastFrame = [...requests].reverse().find((r) => r.kind === 'cover' && r.description.startsWith('FRAME CHANGE'));
-  const askFrame = async () => {
-    const wish = frameWish.trim();
-    if (!wish) return;
-    // The frame already chosen as cover, else the one at the white line (chosen now, so the cover and the request match).
-    const t = cover?.time ?? Math.round(now() * 100) / 100;
-    if (cover?.time === undefined)
-      edit((tl) => {
-        tl.cover = {...((tl.cover as object) ?? {}), time: t};
-      });
-    setErr('');
-    try {
-      await save();
-      await api('/api/requests', {
-        method: 'POST',
-        body: JSON.stringify({
-          name,
-          kind: 'cover',
-          mode: getDest() === 'project' ? 'manual' : 'auto',
-          start: t,
-          end: t,
-          description: [
-            `FRAME CHANGE. Tool: claude (free). Start from the frame of the video at ${t} s (the chosen cover frame), at the full size of the video.`,
-            `Change only this, nothing else (no new title, text or colours): "${wish}".`,
-            'If the wish takes away something the editor draws on top of the footage (captions, titles, graphics, stickers, emojis), render that frame again with `npx remotion still` from a temporary copy of the project props with only that part switched off for this still: never change project.json for it and never paint over it.',
-            'Otherwise change the picture itself with code (for example crop, brightness, a blur), free.',
-          ].join(' '),
-        }),
-      });
-      setFrameSent(true);
-      setFrameWish('');
-      await reloadRequests();
-    } catch (e) {
-      setErr(String((e as Error).message));
-    }
-  };
-  const show = async (time: number) => {
-    setBusy(true);
-    setErr('');
-    try {
-      await save();
-      const j = await api<{file: string}>('/api/cover/preview', {method: 'POST', body: JSON.stringify({name, time, platform})});
-      setPic(`/api/download?file=${encodeURIComponent(j.file)}&v=${Date.now()}`);
-    } catch (e) {
-      setErr(String((e as Error).message));
-    }
-    setBusy(false);
-  };
-  useEffect(() => {
-    if (!cover?.image) void show(cover?.time ?? 0.5);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const pickFrame = () => {
-    const t = Math.round(now() * 100) / 100;
-    edit((tl) => {
-      tl.cover = {time: t};
-    });
-    void show(t);
-  };
-  const upload = async (file: File) => {
-    setBusy(true);
-    try {
-      const r = await fetch(`/api/upload?filename=${encodeURIComponent(file.name)}`, {method: 'POST', body: file});
-      const m = await r.json();
-      if (!r.ok) throw new Error(m.error);
-      edit((tl) => {
-        tl.cover = {...((tl.cover as object) ?? {}), image: m.src};
-      });
-      void refreshMedia();
-    } catch (e) {
-      setErr(String((e as Error).message));
-    }
-    setBusy(false);
-  };
-  // the user download the cover. Their own picture as it is; a frame of the video at full size.
-  const download = async () => {
-    setErr('');
-    let href = cover?.image ? `/${cover.image}` : '';
-    if (!href) {
-      setBusy(true);
-      try {
-        await save();
-        const j = await api<{file: string}>('/api/cover/preview', {method: 'POST', body: JSON.stringify({name, time: cover?.time ?? 0.5, platform, full: true})});
-        href = `/api/download?file=${encodeURIComponent(j.file)}`;
-      } catch (e) {
-        setErr(String((e as Error).message));
-      }
-      setBusy(false);
-    }
-    if (!href) return;
-    const a = document.createElement('a');
-    a.href = href;
-    a.download = href.split('/').pop() ?? 'cover.png';
-    a.click();
-  };
-  const fmt = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
-  return (
-    // Not a full-page window: they can still move the white line on the timeline and watch the preview.
-    <div className={inline ? 'side-panel' : 'float-panel'}>
-      {inline ? null : (
-        <button className="close" onClick={onClose}>
-          ×
-        </button>
-      )}
-      {inline ? null : <BackToExport />}
-      <h2>Picture Cover</h2>
-      <div className="cover-box">
-        {/* Download sits under the picture. */}
-        <div className="cover-col" style={{width: wideCover ? 280 : 150}}>
-          <div className="cover-pic" style={wideCover ? {width: 280, aspectRatio: '16 / 9'} : undefined}>
-            {cover?.image ? <img src={`/${cover.image}`} /> : pic ? <img src={pic} /> : null}
-            {busy ? <div className="cover-busy">Making the picture…</div> : null}
-          </div>
-          <button className="cover-download" disabled={busy} onClick={() => void download()}>
-            Download the Picture Cover
-          </button>
-        </div>
-        <div className="cover-side">
-          <p className="note">
-            {cover?.image
-              ? 'Your own picture is the cover.'
-              : cover?.time === undefined
-                ? `No frame chosen yet: for now the cover is the frame at ${fmt(0.5)}.`
-                : `The cover is the frame at ${fmt(cover.time)}.`}{' '}
-            It is
-            exported next to your video, ready to add when you post.
-          </p>
-          {/* the user the same steps as the Plan tab. A moment of the video, your own picture, or make it with AI. */}
-          <h3 style={{marginTop: 14}}>1. A moment of the video</h3>
-          <p className="note">Move the white line on the timeline to the moment you like, then:</p>
-          <button className="big-btn" style={{whiteSpace: 'normal', width: '100%'}} disabled={busy} onClick={pickFrame}>
-            Use the frame at the white line ({fmt(now())})
-          </button>
-          <p className="note" style={{marginTop: 10, marginBottom: 4}}>Want to change this frame? Ask Claude (free):</p>
-          <textarea
-            className="wf-text"
-            rows={2}
-            style={{width: '100%', boxSizing: 'border-box', margin: 0}}
-            placeholder="For example: remove the captions from this frame"
-            value={frameWish}
-            onChange={(e) => setFrameWish(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void askFrame();
-            }}
-          />
-          <button style={{marginTop: 6, width: '100%', whiteSpace: 'normal'}} disabled={busy || !frameWish.trim()} onClick={() => void askFrame()}>
-            Ask Claude to change the frame{cover?.time === undefined ? ` at ${fmt(now())}` : ` at ${fmt(cover.time)}`}
-          </button>
-          {frameSent && !lastFrame ? <p className="note">Sent. Claude is changing the frame.</p> : null}
-          {lastFrame ? <RequestStatus r={lastFrame} /> : null}
-          <h3 style={{marginTop: 14}}>2. Or your own picture</h3>
-          <div className="cover-ai-row" style={{flexWrap: 'wrap'}}>
-            <label className="upload-btn">
-              Upload a picture
-              <input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
-            </label>
-            {cover?.image ? (
-              <button
-                onClick={() => {
-                  edit((tl) => {
-                    tl.cover = {time: cover.time};
-                  });
-                  void show(cover.time ?? 0.5);
-                }}
-              >
-                Use the video frame instead
-              </button>
-            ) : null}
-          </div>
-          <p className="note">Best size: {wideCover ? '1920 × 1080 (horizontal, like the video)' : '1080 × 1920 (tall, like the video)'}.</p>
-          <h3 style={{marginTop: 14}}>3. Or make it with AI</h3>
-          <button className={aiOpen ? 'on' : ''} onClick={() => setAiOpen(!aiOpen)}>
-            {aiOpen ? 'Hide Make with AI' : 'Make with AI'}
-          </button>
-          {err ? <p className="note">Something went wrong: {err}</p> : null}
-        </div>
-      </div>
-      {/* Full width under the picture, so the text boxes never get squeezed. */}
-      {aiOpen ? <CoverAI name={name} hasImage={!!cover?.image} /> : null}
+export const CoverBox: React.FC<{name: string; onClose: () => void; inline?: boolean}> = ({name, onClose, inline}) =>
+  // the user the cover is a block in front of 0:00 on the timeline, edited like the video; the old cover
+  // buttons (frame, upload, change the frame, make with AI) are replaced by the Cover tab (editor/src/CoverStudio.tsx).
+  inline ? (
+    <CoverStudio name={name} />
+  ) : (
+    <div className="float-panel">
+      <button className="close" onClick={onClose}>
+        ×
+      </button>
+      <BackToExport />
+      <CoverStudio name={name} />
     </div>
   );
-};
 
 // Video Caption: the short text with emojis and hashtags for the post. Written by hand or by Claude
 // from what is said in the video. Kept in the project (postCaption); it is not drawn on the video.

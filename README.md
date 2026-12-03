@@ -42,7 +42,7 @@ Dudu Editor works with Claude Code only: in the Claude desktop app (Code tab) or
 Want pictures, voices or music from a paid service? Add it yourself at the bottom of the **Setup** tab, in **Add a tool from another company, with a key** (name, the address of its API documentation, your key, and what it makes). It then appears everywhere you choose a tool, and Claude writes the small script that uses it. Your key stays on your Mac (`~/.zshenv`), never in this folder. Every paid run asks you first, with the price.
 
 ## Sounds and music
-None are included, so you can share your videos without licence worries. Add your own files in the Build tab (**+ Add**), or ask Claude for free ones: it searches Openverse and keeps only safe licences, with the credit line when one is needed.
+37 starter sound effects come with the editor (pops, risers, reveals, paper, crowd "wow", short voices), made with ElevenLabs and free to use in your videos (see [CREDITS.md](CREDITS.md)). No music is included. Add your own files in the Build tab (**+ Add**), or ask Claude for free ones: it searches Openverse and keeps only safe licences, with the credit line when one is needed.
 
 ## Good to know
 - Everything happens on your Mac at http://localhost:5180. Close the editor window when you are done.

@@ -83,7 +83,7 @@ let state: State = {
   platform: savedPref('dudu-editor-platform') === 'tiktok' ? 'tiktok' : 'instagram',
   userFonts: [],
   playing: false,
-  view: 'plan',
+  view: 'setup',
   drawMask: false,
   askPrefill: null,
   showCover: false,
@@ -120,6 +120,8 @@ export const set = (patch: Partial<State>) => {
     }
   listeners.forEach((l) => l());
 };
+// True until the page has opened its first project (it then shows tab 0 Setup).
+let firstOpen = true;
 // The tab before a refresh, used once when the page opens its project again.
 let viewAfterRefresh: State['view'] | null = (() => {
   try {
@@ -137,14 +139,23 @@ export const setFrame = (f: number) => {
   frame = f;
   frameListeners.forEach((l) => l());
 };
-export const getFrame = () => frame;
+// The cover block:
+// cover layers sit on the normal rows at negative times (-1 to 0 s). The editor shows them in a block in front of
+// 0:00: the player plays COVER_LEAD seconds more and everything is drawn that much later. Video times never move,
+// so captions, storyboard and montage runs are unchanged; renders of the video never draw them (they end at 0).
+export const COVER_LEAD = 1;
+export const leadOf = (tl: TL | null | undefined) => (tl?.tracks.some((tr) => tr.items.some((i) => i.start < 0)) ? COVER_LEAD : 0);
+export const lead = () => leadOf(state.timeline);
+const leadFrames = () => Math.round(lead() * (state.timeline?.format.fps ?? 30));
+// Frames here are VIDEO frames (negative inside the cover block); the player's own frame is that + the lead.
+export const getFrame = () => frame - leadFrames();
 export const useFrame = () =>
   useSyncExternalStore(
     (l) => {
       frameListeners.add(l);
       return () => frameListeners.delete(l);
     },
-    () => frame,
+    () => frame - leadFrames(),
   );
 
 export const player: {current: PlayerRef | null} = {current: null};
@@ -159,11 +170,11 @@ export const usePlatform = () => {
 };
 export const fps = () => state.timeline?.format.fps ?? 30;
 export const seek = (seconds: number) => {
-  const f = Math.max(0, Math.round(seconds * fps()));
+  const f = Math.max(0, Math.round((seconds + lead()) * fps()));
   player.current?.seekTo(f);
   setFrame(f);
 };
-export const now = () => frame / fps();
+export const now = () => getFrame() / fps();
 
 // ---- editing with undo ----
 let lastMerge = {key: '', time: 0};
@@ -221,8 +232,11 @@ export const api = async <T,>(url: string, init?: RequestInit): Promise<T> => {
 
 export const openProject = async (name: string) => {
   const j = await api<{timeline: TL; stamp: number}>(`/api/project?name=${encodeURIComponent(name)}`);
-  set({name, timeline: j.timeline, stamp: j.stamp, past: [], future: [], selected: null, saved: 'saved', outside: null, notice: null, view: viewAfterRefresh ?? 'plan'}); // opens on the Plan tab, or after a refresh on the tab they was on
+  // When the page opens it lands on tab 0 Setup; after a refresh, on the tab they was on;
+  // opening another project later goes to Plan.
+  set({name, timeline: j.timeline, stamp: j.stamp, past: [], future: [], selected: null, saved: 'saved', outside: null, notice: null, view: viewAfterRefresh ?? (firstOpen ? 'setup' : 'plan')});
   viewAfterRefresh = null;
+  firstOpen = false;
   try {
     localStorage.setItem('dudu-editor-project', name);
   } catch {

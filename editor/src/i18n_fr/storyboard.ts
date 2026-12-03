@@ -122,15 +122,29 @@ export const words: Record<string, string> = {
   'Make with AI': 'Créer avec l’IA',
   'Use the video frame instead': 'Utiliser plutôt une image de la vidéo',
 };
-export const patterns: [RegExp, string][] = [
+// The montage part names in "Built so far: cutting, captions, …" (round 3, 27 Nov 2026).
+const partFr: Record<string, string> = {
+  cutting: 'coupe',
+  captions: 'sous-titres',
+  text: 'texte',
+  animations: 'animations',
+  'look of the footage': 'aspect des rushes',
+  sound: 'son',
+};
+const parts = (list: string) =>
+  list
+    .split(', ')
+    .map((p) => partFr[p] ?? p)
+    .join(', ');
+export const patterns: [RegExp, string | ((...m: string[]) => string)][] = [
   [/^Adding (.+)…$/, 'Ajout de $1…'],
   [/^✓ (.+) added to this scene\. Now say in the box below how to use it \(for example: show it big in a phone when I talk about the app\)\.$/, '✓ $1 ajouté à cette scène. Dites maintenant dans la case ci-dessous comment l’utiliser (par exemple : l’afficher en grand dans un téléphone quand je parle de l’appli).'],
   [/^Could not add (.+?): (.+)$/, 'Impossible d’ajouter $1 : $2'],
   [/^Delete scene (.+)\?$/, 'Supprimer la scène $1 ?'],
   [/^After scene (.+)$/, 'Après la scène $1'],
   [/^✎ Write change request to Claude \((.+)\)…$/, '✎ Écrire une demande de changement à Claude ($1)…'],
-  [/^Claude changes the video where the storyboard changed since the last montage, builds the ticked parts that are not built yet, and keeps your own edits\. Built so far: (.+)\.$/, 'Claude modifie la vidéo là où le storyboard a changé depuis le dernier montage, construit les parties cochées pas encore faites et garde vos propres modifications. Déjà construit : $1.'],
-  [/^Built so far: (.+)\.$/, 'Déjà construit : $1.'],
+  [/^Claude changes the video where the storyboard changed since the last montage, builds the ticked parts that are not built yet, and keeps your own edits\. Built so far: (.+)\.$/, (_, m: string) => 'Claude modifie la vidéo là où le storyboard a changé depuis le dernier montage, construit les parties cochées pas encore faites et garde vos propres modifications. Déjà construit : ' + parts(m) + '.'],
+  [/^Built so far: (.+)\.$/, (_, m: string) => 'Déjà construit : ' + parts(m) + '.'],
   [/^Build has (.+)\. Opens the Plan tab with “Start from what is already in the Build tab” ticked\.$/, 'L’onglet Édition contient $1. Ouvre l’onglet Plan avec « Partir de ce qui est déjà dans l’onglet Édition » coché.'],
   [/^(\d+) change requests? not sent yet: press “Send updates” below\.$/, '$1 demande(s) de changement pas encore envoyée(s) : appuyez sur « Envoyer les mises à jour » ci-dessous.'],
   [/^Make my cover \((.+)\)$/, 'Créer ma couverture ($1)'],

@@ -29,8 +29,9 @@ export const words: Record<string, string> = {
   '? Help': '? Aide',
   // App: history button
   '! Not saved': '! Non enregistré',
-  '✓ History saved': '✓ Historique enregistré',
-  '✓ Nothing new': '✓ Rien de nouveau',
+  // Short on purpose: longer words made the top bar wrap at 1440 px (round 3, 27 Nov 2026).
+  '✓ History saved': '✓ Enregistré',
+  '✓ Nothing new': '✓ À jour',
   'Save history': 'Historique',
   // App: recently deleted
   'Recently deleted': 'Récemment supprimés',

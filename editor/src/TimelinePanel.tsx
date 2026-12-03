@@ -1,11 +1,52 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {api, edit, frameH, frameW, get, mediaDuration, now, redo, refreshMedia, seek, set, undo, useFrame, useStore, type MediaInfo} from './store';
+import {api, edit, frameH, frameW, get, lead, leadOf, mediaDuration, now, redo, refreshMedia, seek, set, undo, useFrame, useStore, type MediaInfo} from './store';
 import {addDrop, canLayer, closeGapAt, duplicate, end, find, gapAt, label, leavesGap, moveLayer, remove, rippleRemove, round, split, uid, videoAt} from './ops';
 import type {Drop, Item, Sel, TL, Track} from './types';
 import {fmt} from './ui';
 import {AskClaudeForm, RequestsList, routeB, useOpenCount, useReloadOnProject, useRequests} from './AskClaude';
 import {EngineerDesk, ShareLearning, useDeskOn} from './AskDesk';
 import {ANIM_DRAG, dropAnim, type AnimDrag} from './LooksTabs';
+import {t as inLang} from './i18n';
+
+// Beats of the music. projects/<name>/beats.json holds, for each music file,
+// its beats, bar starts and drops in music-file seconds (scripts/beats.mjs). They are placed live on the music item
+// (its start, trim and loop), so the marks follow when they moves or trims it, and items snap to them.
+type BeatInfo = {src: string; itemId?: string; duration?: number; beats?: number[]; downbeats?: number[]; drops?: {time: number}[]; error?: string};
+type BeatMark = {t: number; kind: 'beat' | 'bar' | 'drop'};
+const isMusicTrack = (tr: Track) => tr.kind === 'audio' && (/music/i.test(tr.id) || tr.items.some((it) => /^music\//i.test(String(it.props?.src ?? '')) || !!it.props?.music));
+const beatsFor = (list: BeatInfo[], it: Item) => list.find((b) => !b.error && b.itemId === it.id) ?? list.find((b) => !b.error && b.src === it.props?.src);
+const beatMarks = (b: BeatInfo, it: Item): BeatMark[] => {
+  const trim = Number(it.props?.trimStart ?? 0);
+  const len = Math.max(0.5, (b.duration ?? it.duration + trim) - trim);
+  const bars = new Set((b.downbeats ?? []).map((x) => x.toFixed(2)));
+  const drops = new Set((b.drops ?? []).map((d) => d.time.toFixed(2)));
+  const out: BeatMark[] = [];
+  for (let rep = 0; rep < 200; rep++) {
+    const base = it.start + rep * len;
+    if (base >= it.start + it.duration) break;
+    for (const s of b.beats ?? []) {
+      if (s < trim) continue;
+      const t = base + (s - trim);
+      if (t > it.start + it.duration) break;
+      const k = s.toFixed(2);
+      out.push({t, kind: drops.has(k) ? 'drop' : bars.has(k) ? 'bar' : 'beat'});
+    }
+    if (!it.props?.loop) break;
+  }
+  return out;
+};
+
+// The marks inside a music item. Single beats hide when they would be closer than 4 px (zoomed far out).
+const BeatTicks: React.FC<{b: BeatInfo | undefined; it: Item; pps: number}> = ({b, it, pps}) => {
+  if (!b) return null;
+  const marks = beatMarks(b, it);
+  const gap = marks.length > 1 ? ((marks[marks.length - 1].t - marks[0].t) / (marks.length - 1)) * pps : 99;
+  return (
+    <span className="beat-ticks" aria-hidden>
+      {marks.map((m, i) => (m.kind === 'beat' && gap < 4 ? null : <i key={i} className={`bt-${m.kind}`} style={{left: (m.t - it.start) * pps}} />))}
+    </span>
+  );
+};
 
 const HEAD = 132;
 const ROW: Record<string, number> = {video: 64, captions: 34, graphics: 34, audio: 38};
@@ -170,6 +211,13 @@ export const overDrop = (m: MediaInfo): Drop => {
 
 export const dropAt = async (raw: Drop, time: number, trackId?: string) => {
   let d = await resolveDrop(raw);
+  // A picture dropped on a video row becomes a video part of its own, 3 s,
+  // like a clip (src/tracks/VideoTrack.tsx draws it). Dropped on any other row it stays a picture over the video.
+  const target = get().timeline?.tracks.find((tr) => tr.id === trackId);
+  if (target?.kind === 'video' && d.kind === 'graphics' && d.item.type === 'picture' && d.item.props.src) {
+    const over = target.id.startsWith('video-over');
+    d = {kind: 'video', lane: over ? 'video-over' : 'video', label: d.label, item: {duration: 3, props: {src: d.item.props.src, trimStart: 0, volume: 0, speed: 1, zooms: [], ...(over ? {frame: overFrame()} : {})}}} as Drop;
+  }
   // A horizontal clip added in a vertical video where their main video already plays goes over it, not into it
   //.
   if (d.kind === 'video' && d.lane === 'video' && !d.item.props.frame && frameH() > frameW()) {
@@ -329,14 +377,16 @@ export const TimelinePanel: React.FC = () => {
 
   const fps = timeline?.format.fps ?? 30;
   const t = frame / fps;
-  const total = timeline ? end(timeline) : 10;
+  // The cover block in front of 0:00: everything is drawn LD seconds to the right.
+  const LD = leadOf(timeline);
+  const total = timeline ? end(timeline) + LD : 10;
   const width = Math.max(total + 8, 30) * pps;
 
   // Keep the white line in view while playing.
   useEffect(() => {
     const el = scroller.current;
     if (!el || !playing) return;
-    const x = HEAD + t * pps;
+    const x = HEAD + (t + LD) * pps;
     if (x > el.scrollLeft + el.clientWidth - 40 || x < el.scrollLeft + HEAD) el.scrollLeft = x - HEAD - 40;
   }, [t, playing, pps]);
 
@@ -345,13 +395,32 @@ export const TimelinePanel: React.FC = () => {
     const el = scroller.current;
     const tl = get().timeline;
     if (!el || !tl) return;
-    set({pps: Math.max(4, Math.min(400, (el.clientWidth - HEAD - 40) / end(tl)))});
+    set({pps: Math.max(4, Math.min(400, (el.clientWidth - HEAD - 40) / (end(tl) + leadOf(tl))))});
   };
   const name = useStore((s) => s.name);
   useEffect(() => {
     const id = setTimeout(fit, 50);
     return () => clearTimeout(id);
   }, [name]);
+  const [beats, setBeats] = useState<BeatInfo[]>([]);
+  const [beatBusy, setBeatBusy] = useState(false);
+  useEffect(() => {
+    setBeats([]);
+    if (name) api<{music?: BeatInfo[]}>(`/api/beats?name=${encodeURIComponent(name)}`).then((j) => setBeats(j.music ?? [])).catch(() => undefined);
+  }, [name]);
+  const findBeats = async () => {
+    if (!name) return;
+    setBeatBusy(true);
+    try {
+      const j = await api<{music?: BeatInfo[]}>(`/api/beats?name=${encodeURIComponent(name)}`, {method: 'POST'});
+      setBeats(j.music ?? []);
+      const ok = (j.music ?? []).filter((m) => !m.error);
+      if (!ok.length) alert((j.music ?? []).length ? `${inLang('The beat finder could not read the music:')} ${(j.music ?? []).map((m) => m.error).join(', ')}` : inLang('No music found on the timeline.'));
+    } catch (e) {
+      alert(inLang(String(e).replace(/^Error: /, '')));
+    }
+    setBeatBusy(false);
+  };
 
   if (!timeline) return <div className="timeline" />;
   const rows = [...timeline.tracks].reverse();
@@ -359,6 +428,14 @@ export const TimelinePanel: React.FC = () => {
   const snapPoints = (tl: TL, skip: string) => {
     const pts = [0, now()];
     for (const tr of tl.tracks) for (const i of tr.items) if (i.id !== skip) pts.push(i.start, i.start + i.duration);
+    // Items also snap to the beats of the music (cut on the beat by hand).
+    if (beats.length)
+      for (const tr of tl.tracks)
+        if (tr.kind === 'audio')
+          for (const i of tr.items) {
+            const b = i.id !== skip ? beatsFor(beats, i) : undefined;
+            if (b) for (const m of beatMarks(b, i)) pts.push(m.t);
+          }
     return pts;
   };
   const snapTo = (x: number, pts: number[]) => {
@@ -416,13 +493,17 @@ export const TimelinePanel: React.FC = () => {
       const {item, track} = f;
       const speed = track.kind === 'video' || track.kind === 'audio' ? item.props.speed ?? 1 : 1;
       if (g.mode === 'move') {
-        let s = Math.max(0, i0.start + dx);
+        // A cover layer stays inside the cover block, a video layer after 0:00.
+        const cov = i0.start < 0;
+        const lo = cov ? -leadOf(tl) : 0;
+        const hi = cov ? -i0.duration : Infinity;
+        let s = Math.min(hi, Math.max(lo, i0.start + dx));
         if (pts.length) {
           const a = snapTo(s, pts);
           const b = snapTo(s + i0.duration, pts) - i0.duration;
           s = Math.abs(a - s) <= Math.abs(b - s) ? a : b;
         }
-        item.start = round(Math.max(0, s));
+        item.start = round(Math.min(hi, Math.max(lo, s)));
         const shift = item.start - i0.start;
         for (const t3 of t2.tracks) for (const o of t3.items) if (g.others[o.id] !== undefined) o.start = round(Math.max(0, g.others[o.id] + shift));
         const target = t2.tracks.find((x) => x.id === targetId);
@@ -436,7 +517,8 @@ export const TimelinePanel: React.FC = () => {
         if (pts.length) s = snapTo(s, pts);
         let d = s - i0.start;
         const minD = track.kind === 'video' || track.kind === 'audio' ? -(i0.props.trimStart ?? 0) / speed : -i0.start;
-        d = Math.max(d, minD, -i0.start);
+        const lo = i0.start < 0 ? -leadOf(tl) : 0;
+        d = Math.max(d, i0.start < 0 && track.kind === 'graphics' ? lo - i0.start : minD, lo - i0.start);
         d = Math.min(d, i0.duration - 0.1);
         item.start = round(i0.start + d);
         item.duration = round(i0.duration - d);
@@ -451,6 +533,7 @@ export const TimelinePanel: React.FC = () => {
         let e2 = i0.start + i0.duration + dx;
         if (pts.length) e2 = snapTo(e2, pts);
         let dur = Math.max(0.1, e2 - i0.start);
+        if (i0.start < 0) dur = Math.min(dur, -i0.start); // a cover layer ends at 0:00
         if (track.kind === 'video' || (track.kind === 'audio' && !item.props.loop)) {
           const src = mediaDuration(item.props.src);
           if (src > 0) dur = Math.min(dur, (src - (item.props.trimStart ?? 0)) / speed);
@@ -477,7 +560,7 @@ export const TimelinePanel: React.FC = () => {
     if (!el) return;
     const r = el.getBoundingClientRect();
     const x = e.clientX - r.left + el.scrollLeft - HEAD;
-    seek(Math.max(0, x / get().pps));
+    seek(Math.max(-lead(), x / get().pps - lead()));
   };
   const onSeekDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
@@ -496,7 +579,7 @@ export const TimelinePanel: React.FC = () => {
   const timeAt = (e: React.DragEvent) => {
     const el = scroller.current!;
     const r = el.getBoundingClientRect();
-    return Math.max(0, (e.clientX - r.left + el.scrollLeft - HEAD) / get().pps);
+    return Math.max(0, (e.clientX - r.left + el.scrollLeft - HEAD) / get().pps - lead());
   };
   const onDragOver = (e: React.DragEvent, id: string) => {
     const anim = e.dataTransfer.types.includes(ANIM_DRAG);
@@ -702,12 +785,15 @@ export const TimelinePanel: React.FC = () => {
       </div>
       <div className="tl-scroll" ref={scroller} onPointerDown={onSeekDown}>
         <div className="tl-content" style={{width: width + HEAD}}>
+          {/* The cover block: its own purple band from top to bottom, before 0:00. */}
+          {LD ? <div className="cover-band" style={{left: HEAD, width: LD * pps}} /> : null}
           <div className="tl-row ruler-row">
             <div className="head ruler-head">{fmt(t)}</div>
             <div className="ruler" style={{width}}>
+              {LD ? <span className="cover-zone-tick" style={{width: LD * pps}} title="The cover: not part of the video. Saved as your cover picture when you export.">Cover</span> : null}
               {ticks.map((s) => (
                 <span key={s} className="tick" style={{left: s * pps}}>
-                  {s % 1 === 0 || step < 1 ? fmt(s).replace(/\.0$/, '') : ''}
+                  {s - LD < 0 ? '' : (s - LD) % 1 === 0 || step < 1 ? fmt(s - LD).replace(/\.0$/, '') : ''}
                 </span>
               ))}
             </div>
@@ -727,7 +813,7 @@ export const TimelinePanel: React.FC = () => {
                   <div
                     key={r.id}
                     className={`ask-ph s-${r.status}`}
-                    style={{left: r.start * pps, width: Math.max(24, (r.end - r.start) * pps)}}
+                    style={{left: (r.start + LD) * pps, width: Math.max(24, (r.end - r.start) * pps)}}
                     title={`${r.description}\n${r.status}`}
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => setAsk('list')}
@@ -752,6 +838,11 @@ export const TimelinePanel: React.FC = () => {
                       {tr.muted ? '🔇' : '🔈'}
                     </button>
                   ) : null}
+                  {isMusicTrack(tr) && tr.items.length ? (
+                    <button className={beatBusy ? 'busy' : ''} disabled={beatBusy} title="Find the beats of this music: marks show under it (bigger at the start of each bar, pink on drops) and items snap to them" onClick={() => void findBeats()}>
+                      {beatBusy ? '…' : '♪'}
+                    </button>
+                  ) : null}
                   {tr.items.length === 0 ? (
                     <button title="Remove this empty layer" onClick={() => edit((t2) => void (t2.tracks = t2.tracks.filter((x) => x.id !== tr.id)))}>
                       ×
@@ -774,11 +865,12 @@ export const TimelinePanel: React.FC = () => {
                   <div
                     key={it.id}
                     data-item={it.id}
-                    className={`clip t-${it.type ?? tr.kind}${selected?.itemId === it.id ? ' sel' : ''}${multi.includes(it.id) ? ' multi' : ''}`}
-                    style={{left: it.start * pps, width: Math.max(4, it.duration * pps), ...(animOver === it.id ? {outline: '3px solid var(--lilac)', outlineOffset: 1, zIndex: 3} : null)}}
+                    className={`clip t-${it.type ?? tr.kind}${it.start < 0 ? ' cover-clip' : ''}${selected?.itemId === it.id ? ' sel' : ''}${multi.includes(it.id) ? ' multi' : ''}`}
+                    style={{left: (it.start + LD) * pps, width: Math.max(4, it.duration * pps), ...(animOver === it.id ? {outline: '3px solid var(--lilac)', outlineOffset: 1, zIndex: 3} : null)}}
                     title={`${label(tr, it)}\n${fmt(it.start)} → ${fmt(it.start + it.duration)} (${it.duration.toFixed(2)} s)`}
                     onPointerDown={(e) => onItemDown(e, tr, it, 'move')}
                   >
+                    {tr.kind === 'audio' && beats.length ? <BeatTicks b={beatsFor(beats, it)} it={it} pps={pps} /> : null}
                     <span className="clip-label">{label(tr, it)}</span>
                     <span className="edge l" onPointerDown={(e) => onItemDown(e, tr, it, 'left')} />
                     <span className="edge r" onPointerDown={(e) => onItemDown(e, tr, it, 'right')} />
@@ -787,7 +879,7 @@ export const TimelinePanel: React.FC = () => {
               </div>
             </div>
           ))}
-          <div className="playhead" style={{left: HEAD + t * pps}}>
+          <div className="playhead" style={{left: HEAD + (t + LD) * pps}}>
             <span className="ph-handle" />
           </div>
         </div>

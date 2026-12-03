@@ -521,6 +521,8 @@ export const Inspector: React.FC = () => {
           <Row label="Border"><Slider value={item.props.border ?? 0} min={0} max={40} onChange={(v) => up((p) => void (p.border = v), 'b')} unit="px" /></Row>
           <Row label="Border colour"><Color value={item.props.borderColor ?? '#F3EDFF'} onChange={(v) => up((p) => void (p.borderColor = v), 'bc')} /></Row>
           <Row label="Shadow"><Toggle value={item.props.shadow ?? true} onChange={(v) => up((p) => void (p.shadow = v), 'sh')} /></Row>
+          <Row label="Line around it"><Slider value={item.props.outline ?? 0} min={0} max={60} onChange={(v) => up((p) => void (p.outline = v), 'ol')} unit="px" /></Row>
+          <Row label="Line colour"><Color value={item.props.outlineColor ?? '#FFFFFF'} onChange={(v) => up((p) => void (p.outlineColor = v), 'oc')} /></Row>
         </Section>
       ) : null}
       {track.kind === 'video' || (track.kind === 'graphics' && !['text', 'relight', 'filter', 'videoFx', 'zoom', 'voiceZone', 'screenTransition'].includes(item.type ?? '')) ? <AnimSection item={item} sel={selected} /> : null}

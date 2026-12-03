@@ -185,6 +185,10 @@ const workflowPrompt = (root: string, projectName: string, r: Req) => {
     rulesFirst(root),
     `The person’s plan for this video is in ${dir}/plan.json: format (instagram, tiktok, youtube or original size), footageFolders (the folders on this computer with their raw clips and other media for this video; footageFolder = the first one, older plans only have footageFolder), footage (clips already added to the editor, paths inside public/) and instructions (what they want, including the animations; older plans may also have a separate graphics field). wants (when present) = the kinds of things they ticked for this video (for example AI graphics animations, sound FX): use those kinds, not the others, and pick them from ANIMATION_LIBRARY.md (the library of everything this editor has), naming each one as the library names it. captionStyle (when present) = the caption look they picked for this video ("preferences" or missing = the default caption style of their preferences file); use it in the storyboard Notes and the montage. ${claudeProjectsOn(root) ? 'transcribe = where the person’s clips are transcribed: "mac" = with the speech-to-text tool on this computer if it is set up (never install it without asking), "cloud" = only in the cloud by their Claude Project chat (if the transcripts are missing and you run on this computer, stop and say so in one sentence).' : 'Transcription: the person’s clips are transcribed on this computer with the speech-to-text tool if it is set up (never install it without asking: if it is missing, say so in one sentence and offer to set it up); ignore a transcribe value of "cloud".'} providers (when present) = for each kind of generated media, the tools they allow in this video (see the tools rule above). layout = how the filmed clips fill the vertical video: "full" (default) = set props.frame {mode: "full"} on each clip; "horizontal" = props.frame {mode: "horizontal", y: 960, background: a brand colour, blur: false} so each clip shows in a 16:9 band (1080x608), with titles and graphics placed above or below the band.`,
     'Plain language for the user, no jargon, no em-dashes. Never delete or change anything in the user\'s own media folders; copy what you need into this folder.',
+    // A montage of pictures only.
+    'Pictures only: the clips and folders may hold only pictures (jpg, png, heic, webp), with no filmed video and nothing said. That is a normal video: nothing to transcribe or cut; each picture becomes a scene (on the video track, about 1 to 3 seconds each, longer for the key ones), with moves and zooms on the picture (slow push-in, pan), transitions, titles and pop text from their instructions, and music or sound when they ticked it. The "What you say" column then holds the text on screen (or "music only"). Mixed folders: use the pictures between and over the filmed clips.',
+    // Montage on the beat.
+    `Music on the beat: when the video has music (an audio item on a music track of ${dir}/project.json, a file in public/music, or a music file named in plan.json, its folders or the instructions), first run \`node scripts/beats.mjs --project ${projectName}\` (music already on the timeline) or \`node scripts/beats.mjs <music file> --out ${dir}/beats.json\` (music not on it yet). It writes ${dir}/beats.json: tempo, every beat, downbeats (the first beat of each bar), drops (where the music gets much louder) and accents (the strongest hits), in music-file seconds and, with --project, in timeline seconds. Then cut, zoom, pop text and place transitions ON the beats (the nearest beat, within about 0.15 s), and put the big moments (hook, title, reveal, change of scene, the best picture) on downbeats and drops. When someone speaks, their words win: never cut a word or a sentence in half to hit a beat; move the cut to the nearest beat in a pause instead. Pictures-only videos follow the beats fully (one picture per beat, per 2 beats or per bar, faster on drops). Say the tempo and how you used the beats in one line of the storyboard Notes. If beats.mjs fails, say so in one sentence and go on without it.`,
   ];
   // "Start from what is already in the Build tab" (Plan tab tick, the user).
   const fromBuild = !!readPlan(path.join(root, dir)).fromBuild;
@@ -266,7 +270,21 @@ const backgroundPrompt = (root: string, projectName: string, r: Req) =>
     .join('\n');
 
 // The instructions Claude Code gets for one request.
-export const promptFor = (root: string, projectName: string, r: Req): string => {
+export const promptFor = (root: string, projectName: string, r: Req, coverNoted = false): string => {
+  // Cover block: say what the layers at negative times are, once per run.
+  if (!coverNoted && r.kind !== 'question') {
+    let block = false;
+    try {
+      block = /"start":\s*-/.test(fs.readFileSync(path.join(root, 'projects', projectName, 'project.json'), 'utf8'));
+    } catch {
+      // no project file yet
+    }
+    if (block)
+      return [
+        `NOTE: in projects/${projectName}/project.json, layers with a start below 0 (from -1 to 0 s) are the COVER BLOCK: the cover picture, shown in the editor in front of 0:00, never part of the video (renders of the video never draw them; export saves the block as the cover picture). Rows "cover" (background picture) and "cover-you" (the person cut out; props outline and outlineColor = the line around them), and title copies "cover-title-N" on the text rows; "coverBlock" holds the cover choices. When the request is about the cover (or the white line is before 0 s, request start below 0), change only these layers: keep them inside -1 to 0 s, still (animIn and animOut "none"). Otherwise never move, delete or shift them, and never move video layers below 0 s.`,
+        promptFor(root, projectName, r, true),
+      ].join('\n');
+  }
   if (r.kind === 'batch')
     return [
       `The user sent ${r.items?.length ?? 0} requests together. Do them all in this one run, one after the other, and keep everything else as it is.`,
@@ -304,8 +322,9 @@ export const promptFor = (root: string, projectName: string, r: Req): string => 
       rulesFirst(root),
       `Project: projects/${projectName}/project.json. What is said in the video is in its captions track (and storyboard.md if there is one); the post caption is in "postCaption".`,
       `The request: """${r.description}"""`,
-      '- Write as many new titles as the Count says. Each title has exactly one new text per line of the opening title, in the same order, and each line about the same length as the original line (it must fit the same place on screen), in the same language and the same casing style (all capitals stays all capitals). Each title tries a clearly different hook angle (a number, a question, a bold promise, curiosity, a result). Never promise what the video does not show.',
-      '- Reload project.json right before you write it. Add the titles to the top-level "trialTitles" list (create it if missing; keep the trials already there): one object per title, {"id": "<6 random letters>", "lines": ["line 1", "line 2", ...]}. Change nothing else.',
+      // Simpler: "a simple title and subtitle that appears all at once in replacement of the existing one. Short and catchy."
+      '- Write as many trials as the Count says. Each trial is ONE simple title and ONE subtitle that replace the title now; both appear on screen at once. Short and catchy: the title 2 to 4 words (at most about 22 letters), the subtitle 2 to 6 words (at most about 32 letters). No line breaks, no timings, no symbols other than normal punctuation, no emojis. Same language as the video, same casing style as the title now (all capitals stays all capitals). The subtitle adds to the title (the tool, the result or the who), never repeats it. Each trial tries a clearly different hook angle (a number, a question, a bold promise, curiosity, a result). Never promise what the video does not show.',
+      '- Reload project.json right before you write it. Add the trials to the top-level "trialTitles" list (create it if missing; keep the trials already there): one object per trial, {"id": "<6 random letters>", "title": "...", "subtitle": "..."}. Change nothing else.',
       '- Finish with ONE short plain sentence for the user (no markdown).',
     ].join('\n');
   if (r.kind === 'postcaption' && r.description.startsWith('COMMENT DM'))
@@ -330,15 +349,19 @@ export const promptFor = (root: string, projectName: string, r: Req): string => 
     ].join('\n');
   if (r.kind === 'cover' && r.description.startsWith('STYLE COVER')) {
     const st = readCoverStyle(root);
-    const example = st.example ? `the style example ${st.example}` : '';
+    // "NO SAVED STYLE": no saved cover recipe or style example, only their words and pictures.
+    const noStyle = r.description.includes('NO SAVED STYLE');
+    const example = st.example && !noStyle ? `the style example ${st.example}` : '';
     const own = coverToolOf(root, r.description);
     return [
       `You are making the Picture Cover of the user's short video in the editor at ${root}, in their saved cover style.`,
       rulesFirst(root),
       `Project: projects/${projectName}/project.json; its "cover" field is {time} or {image} (a picture inside public/).`,
       `The request: """${r.description}"""`,
-      st.recipe,
-      '- "More wishes" in the request win over the recipe where they differ. Supporting pictures (logos, screenshots) are things to show in the cover, small, near the title or the icon, never over the person\'s face.',
+      noStyle
+        ? '- No saved cover style for this one: follow only the title, subtitle, little icon, other requests and pictures in the request. Make it clean and readable: the person big and sharp, the title big, the subtitle smaller under it, the little icon small near the title; keep text out of the bottom 20% and the right 15%.'
+        : st.recipe,
+      '- "More wishes" or "Other requests" in the request win over the recipe where they differ. Supporting pictures (logos, screenshots) are things to show in the cover, small, near the title or the icon, never over the person\'s face.',
       ...(own
         ? [
             `${own.name ?? own.id} (the price is approved: the button showed it). Steps:`,
@@ -365,13 +388,14 @@ export const promptFor = (root: string, projectName: string, r: Req): string => 
       '- Then set the project cover to {"image": "covers/<file>"} (keep "time" if it was there) and change nothing else in the project.',
       '- Finish with ONE short plain sentence for the user (no markdown).',
     ].join('\n');
-  const kind = {graphic: 'a new GRAPHIC animation (an overlay on top of the video)', video: 'a new VIDEO animation (a full-screen animation made with the person’s footage)', change: 'a CHANGE to an existing animation', other: 'an OTHER change to the video (for example a cut, captions, sounds, zoom, timing or the footage edit), not a new animation'}[r.kind];
+  const kind = {graphic: 'a new GRAPHIC animation (an overlay on top of the video)', video: 'a new VIDEO animation (a full-screen animation made with the person’s footage)', change: 'a CHANGE to the selected element(s) (an animation, text, clip, caption or sound already on the timeline)', other: 'an OTHER change to the video (for example a cut, captions, sounds, zoom, timing, the footage edit, or a new animation when they ask for one)'}[r.kind];
   return [
     `You are editing the user's short video in the Remotion editor at ${root}.`,
     rulesFirst(root),
     `Project file: projects/${projectName}/project.json (format: src/schema.ts; read README.md first, especially "Editing page additions").`,
     `The person asked, from the editing page, for ${kind} from ${r.start.toFixed(2)} s to ${r.end.toFixed(2)} s on the timeline.`,
-    r.targetId ? `The item to change has id "${r.targetId}" (${r.targetLabel ?? ''}).` : '',
+    // Several selected: change every one of them the same way.
+    r.targetId ? (r.targetId.includes(',') ? `The items to change have ids ${r.targetId.split(',').map((x) => `"${x}"`).join(', ')} (${r.targetLabel ?? ''}): apply the request to EVERY one of them.` : `The item to change has id "${r.targetId}" (${r.targetLabel ?? ''}).`) : '',
     r.template ? `Start from this library template (editor/src/catalog.json entry id): ${r.template}.` : '',
     `The person’s words:"""${r.description || '(no description: pick what fits the captions spoken at that moment)'}"""`,
     '',

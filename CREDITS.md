@@ -22,4 +22,5 @@ Made with Remotion (https://www.remotion.dev). Remotion has its own licence: fre
 - The Dudu.exe app icon and logo (public/assets/): belong to Dudu.exe, do not reuse them.
 
 ## Sounds and music
-None are included. Add your own (see README.md), or let Claude find free ones with safe licences: `python3 scripts/openverse.py search audio "<words>"`. Credit CC BY sounds in your video caption (public/openverse/SOURCES.md lists the credit line).
+- 37 starter sound effects in Audio/Sound Effects/: made by Dudu.exe with ElevenLabs on a paid plan. Free to use in your videos, also paid ones, with this editor's licence. No credit needed in your videos (a mention of @dudu.experiments is welcome). Do not sell them as a sound pack.
+- No music is included. Add your own (see README.md), or let Claude find free sounds and music with safe licences: `python3 scripts/openverse.py search audio "<words>"`. Credit CC BY sounds in your video caption (public/openverse/SOURCES.md lists the credit line).

@@ -12,6 +12,7 @@ import {montageParts, partsBuilt, promptFor, readCoverStyle, readPlan, readReque
 import {addNote, choicesFile, noteSections, readChoices, removeNote, syncPrefsMd, userOf, writeChoices, type NoteSection} from './prefs';
 import {claudeProjectsOn, readEditorConfig} from './config';
 import {saveHistory, startAutoSave} from './history';
+import {coverRoutes} from './cover';
 import {pipeline} from 'node:stream';
 
 type Req = IncomingMessage & {url: string};
@@ -484,6 +485,26 @@ export const apiPlugin = (root: string): Plugin => {
       send(res, 200, {timeline: JSON.parse(fs.readFileSync(f, 'utf8')), stamp: stamp(f)});
     },
     'GET /api/stamp': (_req, res, q) => send(res, 200, {stamp: stamp(projectFile(q.get('name') ?? ''))}),
+    // Beats of the music in a project: GET reads projects/<name>/beats.json
+    // (written by scripts/beats.mjs, also when Claude runs it), POST runs the beat finder on the music of the timeline.
+    'GET /api/beats': (_req, res, q) => {
+      const f = path.join(path.dirname(projectFile(q.get('name') ?? '')), 'beats.json');
+      if (!fs.existsSync(f)) return send(res, 200, {music: []});
+      try {
+        send(res, 200, JSON.parse(fs.readFileSync(f, 'utf8')));
+      } catch {
+        send(res, 200, {music: []});
+      }
+    },
+    'POST /api/beats': (_req, res, q) => {
+      const f = projectFile(q.get('name') ?? '');
+      if (!fs.existsSync(f)) return send(res, 404, {error: 'No such project'});
+      const r = spawnSync('node', [path.join(root, 'scripts', 'beats.mjs'), '--project', path.basename(path.dirname(f))], {cwd: root, encoding: 'utf8', timeout: 180_000, maxBuffer: 1 << 24});
+      const line = (r.stdout ?? '').split('\n').find((l) => l.startsWith('BEATS ')) ?? '';
+      if (r.status !== 0 || !line) return send(res, 500, {error: `The beat finder did not work: ${String(r.stderr || r.stdout || r.error?.message || '').trim().slice(0, 300)}`});
+      const bf = path.join(path.dirname(f), 'beats.json');
+      send(res, 200, fs.existsSync(bf) ? JSON.parse(fs.readFileSync(bf, 'utf8')) : {music: []});
+    },
     'PUT /api/project': async (req, res, q) => {
       const f = projectFile(q.get('name') ?? '');
       const body = await readBody(req);
@@ -736,13 +757,17 @@ export const apiPlugin = (root: string): Plugin => {
       const underPhone = !!phone && (p.toLowerCase() === phone || p.toLowerCase().startsWith(phone + '/'));
       if (p && !path.isAbsolute(p)) p = underPhone ? path.join(path.dirname(cfg.duduFolder), p) : path.join(phone ? cfg.duduFolder : os.homedir(), p);
       if (!p || !fs.existsSync(p) || !fs.statSync(p).isDirectory()) return send(res, 200, {ok: false, clean, full: p});
+      // Pictures are counted too.
       let videos: string[] = [];
+      let pictures: string[] = [];
       try {
-        videos = fs.readdirSync(p).filter((x) => /\.(mov|mp4|m4v|hevc|avi|mkv|webm)$/i.test(x));
+        const names = fs.readdirSync(p).filter((x) => !x.startsWith('.'));
+        videos = names.filter((x) => /\.(mov|mp4|m4v|hevc|avi|mkv|webm)$/i.test(x));
+        pictures = names.filter((x) => /\.(jpe?g|png|heic|heif|webp)$/i.test(x));
       } catch (e) {
         return send(res, 200, {ok: false, clean, full: p, error: `The editor is not allowed to read this folder (${String((e as Error).message).slice(0, 120)})`});
       }
-      send(res, 200, {ok: true, clean, full: p, videos});
+      send(res, 200, {ok: true, clean, full: p, videos, pictures});
     },
     'GET /api/music': (_req, res) => {
       const cfg = readConfig(root);
@@ -1490,61 +1515,8 @@ export const apiPlugin = (root: string): Plugin => {
         }
       });
     },
-    // Edit the cover by hand: the picture becomes a still clip in its own small project
-    // (<name>__cover, not in the project list), so text, filters, lights and masks work as for a video.
-    'POST /api/cover/edit': async (req, res) => {
-      const name = safeName(JSON.parse(await readBody(req)).name ?? '');
-      if (!fs.existsSync(projectFile(name))) return send(res, 404, {error: 'No such project'});
-      const t = JSON.parse(fs.readFileSync(projectFile(name), 'utf8'));
-      const coverName = `${name}__cover`;
-      const cf = projectFile(coverName);
-      const old = fs.existsSync(cf) ? JSON.parse(fs.readFileSync(cf, 'utf8')) : null;
-      // Same picture and same shape as last time (or the one saved from here): carry on with their layers.
-      if (old && old.format.width === t.format.width && t.cover?.image && (t.cover.image === old.coverBase || t.cover.image === old.coverSaved)) return send(res, 200, {name: coverName});
-      const {width, height, fps} = t.format;
-      const editDir = path.join(pub, 'covers', 'edit');
-      fs.mkdirSync(editDir, {recursive: true});
-      let base = t.cover?.image as string | undefined;
-      let input = base ? path.join(pub, base) : '';
-      if (!base) {
-        // No picture yet: start from the chosen frame of the video.
-        const ends = (t.tracks ?? []).flatMap((tr: {items?: {start: number; duration: number}[]}) => (tr.items ?? []).map((i) => i.start + i.duration));
-        if (!ends.length) return send(res, 400, {error: 'There is no cover yet. Choose a picture first, or add your video.'});
-        const lastFrame = Math.max(0, Math.ceil(Math.max(...ends) * fps) - 1);
-        input = path.join(editDir, `${name}_frame.png`);
-        const props = path.join(editDir, `.${name}_props.json`);
-        fs.writeFileSync(props, JSON.stringify(t));
-        const browser = process.env.BROWSER && process.env.BROWSER !== 'none' && fs.existsSync(process.env.BROWSER) ? [`--browser-executable=${process.env.BROWSER}`] : [];
-        const r = await run('npx', ['remotion', 'still', 'src/index.ts', 'Timeline', input, `--props=${props}`, `--frame=${Math.min(lastFrame, Math.round((t.cover?.time ?? 0.5) * fps))}`, ...browser], root);
-        fs.rmSync(props, {force: true});
-        if (r.code !== 0) return send(res, 500, {error: `Could not take the frame of the video. ${r.err.slice(-300)}`});
-        base = path.relative(pub, input);
-      }
-      if (!fs.existsSync(input)) return send(res, 404, {error: 'The cover picture is no longer in the editor. Choose it again.'});
-      const clip = path.join(editDir, `${name}_${Date.now()}.mp4`);
-      const r = await run('npx', ['remotion', 'ffmpeg', '-y', '-loop', '1', '-i', input, '-t', '10', '-r', String(fps), '-vf', `scale=${width}:${height}:force_original_aspect_ratio=increase:out_color_matrix=bt709,crop=${width}:${height},format=yuv420p`, '-c:v', 'libx264', '-preset', 'fast', '-crf', '12', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-movflags', '+faststart', clip], root);
-      if (r.code !== 0) return send(res, 500, {error: `Could not open the picture. ${r.err.slice(-300)}`});
-      // A new picture (from AI or a new upload) already holds any earlier text: start clean, keeping the old layers in versions.
-      if (old) {
-        const versions = path.join(path.dirname(cf), 'versions');
-        fs.mkdirSync(versions, {recursive: true});
-        fs.copyFileSync(cf, path.join(versions, `project_${Date.now()}.json`));
-      }
-      fs.mkdirSync(path.dirname(cf), {recursive: true});
-      fs.writeFileSync(cf, JSON.stringify({
-        version: 1,
-        format: t.format,
-        coverOf: name,
-        coverBase: base,
-        tracks: [
-          {id: 'video', kind: 'video', items: [{id: 'cover-picture', start: 0, duration: 10, props: {src: path.relative(pub, clip), trimStart: 0, volume: 1, speed: 1, zooms: []}}]},
-          {id: 'captions', kind: 'captions', items: []},
-          {id: 'text', kind: 'graphics', items: []},
-          {id: 'sfx', kind: 'audio', items: []},
-        ],
-      }, null, 1));
-      send(res, 200, {name: coverName});
-    },
+    // Cover editor: open, frame of the video, fit a picture, cut-out. editor/server/cover.ts
+    ...coverRoutes({root, pub, projectFile, run, send, readBody, safeName}),
     // Saves what shows at the white line as the cover of the video; older pictures are kept.
     'POST /api/cover/apply': async (req, res) => {
       const {name: raw, time} = JSON.parse(await readBody(req));

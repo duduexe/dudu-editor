@@ -50,6 +50,7 @@ import {RetroPopup} from './RetroPopup';
 import {TwoSizeHeadline} from './TwoSizeHeadline';
 import {CurvedText} from './CurvedText';
 import {CommandGrid} from './CommandGrid';
+import {LightningStrike} from './LightningStrike';
 
 // Maps the "type" field in timeline.json to a component. One line per graphic.
 export const graphicComponents: {[K in GraphicItem['type']]: React.FC<Extract<GraphicItem, {type: K}>['props']>} = {
@@ -103,4 +104,5 @@ export const graphicComponents: {[K in GraphicItem['type']]: React.FC<Extract<Gr
   twoSizeHeadline: TwoSizeHeadline,
   curvedText: CurvedText,
   commandGrid: CommandGrid,
+  lightningStrike: LightningStrike,
 };
